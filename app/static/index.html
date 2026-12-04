@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chronicles of the Abyss — Solo D&amp;D</title>
+  <style>
+    :root {
+      --bg-void: #0b0c10;
+      --bg-panel: #13151c;
+      --bg-dm: #181b24;
+      --bg-user: #222633;
+      --border-subtle: #2b3040;
+      --border-gold: rgba(200, 164, 93, 0.35);
+      --text-parchment: #e7e0d3;
+      --text-muted: #9a968c;
+      --accent-gold: #c8a45d;
+      --accent-gold-hover: #ddb970;
+      --accent-ember: #b94a48;
+      --font-serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+      background: radial-gradient(circle at top, #171a24 0%, var(--bg-void) 70%);
+      color: var(--text-parchment);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 860px;
+      margin: 0 auto;
+      border-left: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--border-subtle);
+      background-color: rgba(13, 15, 20, 0.85);
+    }
+
+    header {
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid var(--border-gold);
+      background: linear-gradient(180deg, #161821 0%, var(--bg-panel) 100%);
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .brand-title {
+      font-family: var(--font-serif);
+      font-size: 1.35rem;
+      letter-spacing: 0.04em;
+      color: var(--accent-gold);
+      font-weight: 600;
+    }
+
+    .brand-subtitle {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    #chat-log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.1rem;
+      scroll-behavior: smooth;
+    }
+
+    #chat-log::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    #chat-log::-webkit-scrollbar-track {
+      background: var(--bg-void);
+    }
+
+    #chat-log::-webkit-scrollbar-thumb {
+      background: var(--border-subtle);
+      border-radius: 4px;
+    }
+
+    .intro-card {
+      padding: 1.25rem 1.4rem;
+      border: 1px dashed var(--border-gold);
+      border-radius: 8px;
+      background-color: rgba(24, 27, 36, 0.65);
+      font-family: var(--font-serif);
+      color: var(--text-muted);
+      font-style: italic;
+      text-align: center;
+    }
+
+    .message {
+      max-width: 85%;
+      padding: 0.95rem 1.2rem;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      animation: fadeIn 0.18s ease-out;
+    }
+
+    .message.assistant {
+      align-self: flex-start;
+      background-color: var(--bg-dm);
+      border-left: 3px solid var(--accent-gold);
+      font-family: var(--font-serif);
+      font-size: 1.03rem;
+    }
+
+    .message.user {
+      align-self: flex-end;
+      background-color: var(--bg-user);
+      border-color: #363c4f;
+      font-size: 0.96rem;
+    }
+
+    .message.error {
+      align-self: center;
+      max-width: 95%;
+      background-color: rgba(185, 74, 72, 0.14);
+      border-color: var(--accent-ember);
+      color: #f2b8b5;
+      font-size: 0.9rem;
+    }
+
+    .message-role {
+      font-family: var(--font-sans);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent-gold);
+      margin-bottom: 0.4rem;
+      font-weight: 600;
+    }
+
+    .message.user .message-role {
+      color: var(--text-muted);
+      text-align: right;
+    }
+
+    .message-body p + p {
+      margin-top: 0.7rem;
+    }
+
+    .typing-indicator {
+      align-self: flex-start;
+      color: var(--text-muted);
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 0.95rem;
+      padding: 0.4rem 0.2rem;
+    }
+
+    .composer {
+      padding: 1rem 1.5rem 1.2rem;
+      border-top: 1px solid var(--border-subtle);
+      background-color: var(--bg-panel);
+    }
+
+    #chat-form {
+      display: flex;
+      gap: 0.75rem;
+      align-items: flex-end;
+    }
+
+    #message-input {
+      flex: 1;
+      resize: none;
+      min-height: 46px;
+      max-height: 160px;
+      padding: 0.7rem 0.9rem;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--bg-void);
+      color: var(--text-parchment);
+      font-family: var(--font-sans);
+      font-size: 0.96rem;
+      line-height: 1.45;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    #message-input:focus {
+      border-color: var(--accent-gold);
+    }
+
+    #message-input:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    #send-btn {
+      padding: 0.72rem 1.3rem;
+      border-radius: 6px;
+      border: 1px solid var(--accent-gold);
+      background-color: rgba(200, 164, 93, 0.14);
+      color: var(--accent-gold);
+      font-family: var(--font-serif);
+      font-size: 0.98rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    #send-btn:hover:not(:disabled) {
+      background-color: var(--accent-gold);
+      color: var(--bg-void);
+    }
+
+    #send-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .hint {
+      margin-top: 0.45rem;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @media (max-width: 640px) {
+      header,
+      #chat-log,
+      .composer {
+        padding-left: 1rem;
+        padding-right: 1rem;
+      }
+
+      .message {
+        max-width: 94%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header>
+      <div class="brand-title">Chronicles of the Abyss</div>
+      <div class="brand-subtitle">Solo D&amp;D &bull; GLM-5.3-Flash</div>
+    </header>
+
+    <main id="chat-log" aria-live="polite">
+      <div id="intro-card" class="intro-card">
+        The tavern hearth burns low and thunder rolls across the black moor.
+        Declare your character, your intent, or your first action to begin the chronicle.
+      </div>
+    </main>
+
+    <footer class="composer">
+      <form id="chat-form">
+        <textarea
+          id="message-input"
+          rows="1"
+          placeholder="Describe your action or speak to the Dungeon Master..."
+          maxlength="8000"
+          required
+        ></textarea>
+        <button id="send-btn" type="submit">Act</button>
+      </form>
+      <div class="hint">Press Enter to send &bull; Shift+Enter for a new line</div>
+    </footer>
+  </div>
+
+  <script>
+    const chatLog = document.getElementById("chat-log");
+    const chatForm = document.getElementById("chat-form");
+    const messageInput = document.getElementById("message-input");
+    const sendBtn = document.getElementById("send-btn");
+    const introCard = document.getElementById("intro-card");
+
+    function scrollToBottom() {
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    function appendInlineFormatting(parent, text) {
+      const tokenRegex = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
+      let lastIndex = 0;
+      let match;
+
+      while ((match = tokenRegex.exec(text)) !== null) {
+        if (match.index > lastIndex) {
+          parent.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+        }
+
+        const token = match[0];
+        if (token.startsWith("**") && token.endsWith("**")) {
+          const strong = document.createElement("strong");
+          strong.textContent = token.slice(2, -2);
+          parent.appendChild(strong);
+        } else {
+          const em = document.createElement("em");
+          em.textContent = token.slice(1, -1);
+          parent.appendChild(em);
+        }
+
+        lastIndex = tokenRegex.lastIndex;
+      }
+
+      if (lastIndex < text.length) {
+        parent.appendChild(document.createTextNode(text.slice(lastIndex)));
+      }
+    }
+
+    function renderFormattedBody(container, content) {
+      const paragraphs = content.split(/\n{2,}/);
+      for (const para of paragraphs) {
+        const p = document.createElement("p");
+        const lines = para.split("\n");
+        lines.forEach((line, index) => {
+          appendInlineFormatting(p, line);
+          if (index < lines.length - 1) {
+            p.appendChild(document.createElement("br"));
+          }
+        });
+        container.appendChild(p);
+      }
+    }
+
+    function appendMessage(role, content) {
+      if (introCard && introCard.parentNode) {
+        introCard.remove();
+      }
+
+      const wrapper = document.createElement("article");
+      wrapper.className = `message ${role}`;
+
+      if (role !== "error") {
+        const label = document.createElement("div");
+        label.className = "message-role";
+        label.textContent = role === "user" ? "Adventurer" : "Dungeon Master";
+        wrapper.appendChild(label);
+      }
+
+      const body = document.createElement("div");
+      body.className = "message-body";
+      renderFormattedBody(body, content);
+      wrapper.appendChild(body);
+
+      chatLog.appendChild(wrapper);
+      scrollToBottom();
+    }
+
+    function setLoading(isLoading) {
+      messageInput.disabled = isLoading;
+      sendBtn.disabled = isLoading;
+
+      const existing = document.getElementById("typing-indicator");
+      if (isLoading && !existing) {
+        const indicator = document.createElement("div");
+        indicator.id = "typing-indicator";
+        indicator.className = "typing-indicator";
+        indicator.textContent = "The Dungeon Master consults the fates...";
+        chatLog.appendChild(indicator);
+        scrollToBottom();
+      } else if (!isLoading && existing) {
+        existing.remove();
+      }
+    }
+
+    function autoResizeInput() {
+      messageInput.style.height = "auto";
+      messageInput.style.height = `${Math.min(messageInput.scrollHeight, 160)}px`;
+    }
+
+    async function loadHistory() {
+      try {
+        const response = await fetch("/messages");
+        if (!response.ok) return;
+        const messages = await response.json();
+        for (const msg of messages) {
+          appendMessage(msg.role, msg.content);
+        }
+      } catch (err) {
+        console.error("Failed to load chat history:", err);
+      }
+    }
+
+    async function handleSend() {
+      const text = messageInput.value.trim();
+      if (!text || sendBtn.disabled) return;
+
+      appendMessage("user", text);
+      messageInput.value = "";
+      autoResizeInput();
+      setLoading(true);
+
+      try {
+        const response = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text }),
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const detail = data.detail || `Server responded with status ${response.status}`;
+          appendMessage("error", `Chronicle interrupted: ${detail}`);
+          return;
+        }
+
+        appendMessage("assistant", data.reply);
+      } catch (err) {
+        appendMessage("error", "Unable to reach the Dungeon Master. Check your connection.");
+      } finally {
+        setLoading(false);
+        messageInput.focus();
+      }
+    }
+
+    chatForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      handleSend();
+    });
+
+    messageInput.addEventListener("input", autoResizeInput);
+
+    messageInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        handleSend();
+      }
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      loadHistory();
+      messageInput.focus();
+    });
+  </script>
+</body>
+</html>
