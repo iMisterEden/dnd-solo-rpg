@@ -15,7 +15,6 @@
       --text-parchment: #e7e0d3;
       --text-muted: #9a968c;
       --accent-gold: #c8a45d;
-      --accent-gold-hover: #ddb970;
       --accent-ember: #b94a48;
       --font-serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
       --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -48,28 +47,72 @@
     }
 
     header {
-      padding: 1rem 1.5rem;
+      padding: 0.9rem 1.5rem;
       border-bottom: 1px solid var(--border-gold);
       background: linear-gradient(180deg, #161821 0%, var(--bg-panel) 100%);
       display: flex;
-      align-items: baseline;
+      align-items: center;
       justify-content: space-between;
       gap: 1rem;
     }
 
+    .brand-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+    }
+
     .brand-title {
       font-family: var(--font-serif);
-      font-size: 1.35rem;
+      font-size: 1.3rem;
       letter-spacing: 0.04em;
       color: var(--accent-gold);
       font-weight: 600;
     }
 
     .brand-subtitle {
-      font-size: 0.78rem;
+      font-size: 0.75rem;
       color: var(--text-muted);
       letter-spacing: 0.06em;
       text-transform: uppercase;
+    }
+
+    #new-session-btn {
+      padding: 0.42rem 0.85rem;
+      border-radius: 5px;
+      border: 1px solid var(--border-gold);
+      background: transparent;
+      color: var(--accent-gold);
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    #new-session-btn:hover:not(:disabled) {
+      background-color: rgba(200, 164, 93, 0.16);
+    }
+
+    #new-session-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    #character-bar {
+      padding: 0.55rem 1.5rem;
+      border-bottom: 1px solid var(--border-subtle);
+      background-color: rgba(19, 21, 28, 0.92);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem 1.1rem;
+    }
+
+    .stat-item strong {
+      color: var(--accent-gold);
+      font-weight: 600;
     }
 
     #chat-log {
@@ -248,6 +291,7 @@
 
     @media (max-width: 640px) {
       header,
+      #character-bar,
       #chat-log,
       .composer {
         padding-left: 1rem;
@@ -263,9 +307,16 @@
 <body>
   <div class="app-shell">
     <header>
-      <div class="brand-title">Chronicles of the Abyss</div>
-      <div class="brand-subtitle">Solo D&amp;D &bull; GLM-5.3-Flash</div>
+      <div class="brand-group">
+        <div class="brand-title">Chronicles of the Abyss</div>
+        <div class="brand-subtitle">Solo D&amp;D &bull; GLM-5.3-Flash</div>
+      </div>
+      <button id="new-session-btn" type="button">New Chronicle</button>
     </header>
+
+    <section id="character-bar" aria-label="Character status">
+      <span class="stat-item">Awakening character...</span>
+    </section>
 
     <main id="chat-log" aria-live="polite">
       <div id="intro-card" class="intro-card">
@@ -290,14 +341,61 @@
   </div>
 
   <script>
+    const SESSION_STORAGE_KEY = "session_id";
+    const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
     const chatLog = document.getElementById("chat-log");
     const chatForm = document.getElementById("chat-form");
     const messageInput = document.getElementById("message-input");
     const sendBtn = document.getElementById("send-btn");
-    const introCard = document.getElementById("intro-card");
+    const newSessionBtn = document.getElementById("new-session-btn");
+    const characterBar = document.getElementById("character-bar");
+
+    function generateUuidV4() {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return window.crypto.randomUUID();
+      }
+      const bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0"));
+      return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10, 16).join("")}`;
+    }
+
+    function getOrCreateSessionId() {
+      const existing = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (existing && UUID_REGEX.test(existing)) {
+        return existing;
+      }
+      const created = generateUuidV4();
+      localStorage.setItem(SESSION_STORAGE_KEY, created);
+      return created;
+    }
+
+    let sessionId = getOrCreateSessionId();
+
+    function sessionHeaders(extra = {}) {
+      return {
+        "X-Session-ID": sessionId,
+        ...extra,
+      };
+    }
 
     function scrollToBottom() {
       chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    function renderIntroCard() {
+      const existing = document.getElementById("intro-card");
+      if (existing) return;
+      const card = document.createElement("div");
+      card.id = "intro-card";
+      card.className = "intro-card";
+      card.textContent =
+        "The tavern hearth burns low and thunder rolls across the black moor. " +
+        "Declare your character, your intent, or your first action to begin the chronicle.";
+      chatLog.appendChild(card);
     }
 
     function appendInlineFormatting(parent, text) {
@@ -330,6 +428,7 @@
     }
 
     function renderFormattedBody(container, content) {
+      container.replaceChildren();
       const paragraphs = content.split(/\n{2,}/);
       for (const para of paragraphs) {
         const p = document.createElement("p");
@@ -344,7 +443,8 @@
       }
     }
 
-    function appendMessage(role, content) {
+    function createMessageElement(role, content) {
+      const introCard = document.getElementById("intro-card");
       if (introCard && introCard.parentNode) {
         introCard.remove();
       }
@@ -361,16 +461,20 @@
 
       const body = document.createElement("div");
       body.className = "message-body";
-      renderFormattedBody(body, content);
+      if (content) {
+        renderFormattedBody(body, content);
+      }
       wrapper.appendChild(body);
 
       chatLog.appendChild(wrapper);
       scrollToBottom();
+      return { wrapper, body };
     }
 
     function setLoading(isLoading) {
       messageInput.disabled = isLoading;
       sendBtn.disabled = isLoading;
+      newSessionBtn.disabled = isLoading;
 
       const existing = document.getElementById("typing-indicator");
       if (isLoading && !existing) {
@@ -385,21 +489,78 @@
       }
     }
 
+    function removeTypingIndicator() {
+      const existing = document.getElementById("typing-indicator");
+      if (existing) {
+        existing.remove();
+      }
+    }
+
     function autoResizeInput() {
       messageInput.style.height = "auto";
       messageInput.style.height = `${Math.min(messageInput.scrollHeight, 160)}px`;
     }
 
+    function renderCharacterBar(state) {
+      characterBar.replaceChildren();
+      const items = [
+        ["Hero", state.name],
+        ["HP", String(state.hp)],
+        ["Location", state.current_location],
+        ["Inventory", state.inventory.length ? state.inventory.join(", ") : "Empty"],
+      ];
+      for (const [label, value] of items) {
+        const span = document.createElement("span");
+        span.className = "stat-item";
+        const strong = document.createElement("strong");
+        strong.textContent = `${label}: `;
+        span.appendChild(strong);
+        span.appendChild(document.createTextNode(value));
+        characterBar.appendChild(span);
+      }
+    }
+
+    async function seedCharacter() {
+      try {
+        const response = await fetch("/character/seed", {
+          method: "POST",
+          headers: sessionHeaders({ "Content-Type": "application/json" }),
+        });
+        if (!response.ok) return;
+        const state = await response.json();
+        renderCharacterBar(state);
+      } catch (err) {
+        console.error("Failed to seed character state:", err);
+      }
+    }
+
     async function loadHistory() {
       try {
-        const response = await fetch("/messages");
+        const response = await fetch("/messages", {
+          headers: sessionHeaders(),
+        });
         if (!response.ok) return;
         const messages = await response.json();
         for (const msg of messages) {
-          appendMessage(msg.role, msg.content);
+          createMessageElement(msg.role, msg.content);
         }
       } catch (err) {
         console.error("Failed to load chat history:", err);
+      }
+    }
+
+    function processSseEventBlock(block, onChunk) {
+      for (const line of block.split("\n")) {
+        if (!line.startsWith("data:")) continue;
+        const jsonPayload = line.slice(5).trim();
+        if (!jsonPayload) continue;
+        const parsed = JSON.parse(jsonPayload);
+        if (parsed.error) {
+          throw new Error(parsed.error);
+        }
+        if (parsed.content) {
+          onChunk(parsed.content);
+        }
       }
     }
 
@@ -407,32 +568,92 @@
       const text = messageInput.value.trim();
       if (!text || sendBtn.disabled) return;
 
-      appendMessage("user", text);
+      const userNode = createMessageElement("user", text);
       messageInput.value = "";
       autoResizeInput();
       setLoading(true);
 
+      let assistantNode = null;
+
       try {
         const response = await fetch("/chat", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: sessionHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({ message: text }),
         });
 
-        const data = await response.json().catch(() => ({}));
         if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
           const detail = data.detail || `Server responded with status ${response.status}`;
-          appendMessage("error", `Chronicle interrupted: ${detail}`);
-          return;
+          throw new Error(detail);
         }
 
-        appendMessage("assistant", data.reply);
+        if (!response.body) {
+          throw new Error("Streaming response body is unavailable.");
+        }
+
+        removeTypingIndicator();
+        assistantNode = createMessageElement("assistant", "");
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buffer = "";
+        let accumulatedText = "";
+
+        const appendDelta = (delta) => {
+          accumulatedText += delta;
+          renderFormattedBody(assistantNode.body, accumulatedText);
+          scrollToBottom();
+        };
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const eventBlocks = buffer.split("\n\n");
+          buffer = eventBlocks.pop() ?? "";
+
+          for (const block of eventBlocks) {
+            processSseEventBlock(block, appendDelta);
+          }
+        }
+
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+          processSseEventBlock(buffer, appendDelta);
+        }
+
+        if (!accumulatedText.trim()) {
+          throw new Error("Dungeon Master returned an empty response.");
+        }
       } catch (err) {
-        appendMessage("error", "Unable to reach the Dungeon Master. Check your connection.");
+        if (assistantNode && assistantNode.wrapper.parentNode) {
+          assistantNode.wrapper.remove();
+        }
+        if (userNode && userNode.wrapper.parentNode) {
+          userNode.wrapper.remove();
+        }
+        if (chatLog.children.length === 0) {
+          renderIntroCard();
+        }
+        messageInput.value = text;
+        autoResizeInput();
+        createMessageElement("error", `Chronicle interrupted: ${err.message}`);
       } finally {
         setLoading(false);
         messageInput.focus();
       }
+    }
+
+    async function startNewChronicle() {
+      if (sendBtn.disabled) return;
+      sessionId = generateUuidV4();
+      localStorage.setItem(SESSION_STORAGE_KEY, sessionId);
+      chatLog.replaceChildren();
+      renderIntroCard();
+      await seedCharacter();
+      messageInput.focus();
     }
 
     chatForm.addEventListener("submit", (event) => {
@@ -440,6 +661,7 @@
       handleSend();
     });
 
+    newSessionBtn.addEventListener("click", startNewChronicle);
     messageInput.addEventListener("input", autoResizeInput);
 
     messageInput.addEventListener("keydown", (event) => {
@@ -449,8 +671,9 @@
       }
     });
 
-    window.addEventListener("DOMContentLoaded", () => {
-      loadHistory();
+    window.addEventListener("DOMContentLoaded", async () => {
+      await seedCharacter();
+      await loadHistory();
       messageInput.focus();
     });
   </script>

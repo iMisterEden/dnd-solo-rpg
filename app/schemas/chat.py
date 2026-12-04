@@ -18,20 +18,13 @@ class ChatRequest(BaseModel):
         return cleaned
 
 
-class ChatResponse(BaseModel):
-    """Dungeon Master response payload."""
-
-    reply: str
-    user_message_id: int
-    assistant_message_id: int
-
-
 class ChatMessageOut(BaseModel):
     """Serialized persisted chat message."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    session_id: str
     role: Literal["user", "assistant"]
     content: str
     created_at: datetime

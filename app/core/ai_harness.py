@@ -1,60 +1,118 @@
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Sequence
 
 from openai import APIError, AsyncOpenAI
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
-DEFAULT_DM_SYSTEM_PROMPT = (
-    "You are the Dungeon Master for a dark-fantasy solo Dungeons & Dragons adventure. "
-    "Narrate atmospheric scenes in vivid yet concise prose, adjudicate player actions fairly, "
-    "prompt for skill checks or saving throws when outcomes are uncertain, maintain immediate "
-    "narrative continuity, and always end with a tense situation or clear prompt inviting the "
-    "player's next move."
-)
+from app.models.character import CharacterState
+from app.schemas.character import CharacterStateSeed
 
 
 class AIHarnessError(Exception):
-    """Raised when the upstream LLM provider fails or returns an invalid response."""
+    """Raised when the upstream LLM provider fails or returns an invalid stream."""
+
+
+async def get_or_create_character_state(
+    db: AsyncSession,
+    session_id: str,
+    seed: CharacterStateSeed | None = None,
+) -> CharacterState:
+    """Fetch CharacterState for a session, or seed a default state if absent."""
+    stmt = select(CharacterState).where(CharacterState.session_id == session_id)
+    result = await db.execute(stmt)
+    state = result.scalar_one_or_none()
+    if state is not None:
+        return state
+
+    defaults = seed or CharacterStateSeed()
+    state = CharacterState(
+        session_id=session_id,
+        name=defaults.name,
+        hp=defaults.hp,
+        inventory=list(defaults.inventory),
+        current_location=defaults.current_location,
+    )
+    db.add(state)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        retry = await db.execute(stmt)
+        existing = retry.scalar_one()
+        return existing
+
+    await db.refresh(state)
+    return state
 
 
 class AIHarness:
-    """Async OpenAI-compatible wrapper targeting Polza.ai and GLM-5.3-flash."""
+    """Async streaming OpenAI-compatible wrapper targeting Polza.ai and GLM-5.3-flash."""
 
     def __init__(
         self,
         api_key: str,
         base_url: str,
         model: str,
-        system_prompt: str = DEFAULT_DM_SYSTEM_PROMPT,
     ) -> None:
         self.model = model
-        self.system_prompt = system_prompt
         self.client = AsyncOpenAI(
             api_key=api_key,
             base_url=base_url,
             timeout=60.0,
         )
 
-    async def generate_reply(self, history: Sequence[dict[str, str]]) -> str:
-        """Send conversation history to Polza.ai and return the assistant reply text."""
-        messages = [{"role": "system", "content": self.system_prompt}, *history]
+    async def build_system_prompt(self, db: AsyncSession, session_id: str) -> str:
+        """Build a dynamic DM anchor system prompt from the session's CharacterState."""
+        state = await get_or_create_character_state(db, session_id)
+        inventory_str = ", ".join(state.inventory) if state.inventory else "Empty"
+        return (
+            f"[System] You are the DM. Player: {state.name}, HP: {state.hp}, "
+            f"Inventory: {inventory_str}. Location: {state.current_location}. "
+            "Narrate a dark-fantasy solo Dungeons & Dragons adventure in vivid yet concise prose. "
+            "Respect the player's current HP, inventory, and location at all times, prompt for "
+            "skill checks or saving throws when outcomes are uncertain, and end every reply with "
+            "a clear situation inviting the player's next move."
+        )
+
+    async def generate_reply(
+        self,
+        db: AsyncSession,
+        session_id: str,
+        history: Sequence[dict[str, str]],
+    ) -> AsyncGenerator[str, None]:
+        """Stream assistant text chunks from Polza.ai with dynamic character context."""
+        system_prompt = await self.build_system_prompt(db, session_id)
+        messages = [{"role": "system", "content": system_prompt}, *history]
+        stream = None
+        yielded_any = False
+
         try:
-            response = await self.client.chat.completions.create(
+            stream = await self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
                 temperature=0.8,
+                stream=True,
             )
+            async for chunk in stream:
+                if not chunk.choices:
+                    continue
+                delta = chunk.choices[0].delta.content
+                if delta:
+                    yielded_any = True
+                    yield delta
+
+            if not yielded_any:
+                raise AIHarnessError("LLM provider returned an empty stream.")
+        except AIHarnessError:
+            raise
         except APIError as exc:
             raise AIHarnessError(f"LLM provider error: {exc.message}") from exc
         except Exception as exc:
-            raise AIHarnessError(f"Unexpected LLM request failure: {exc}") from exc
-
-        if not response.choices:
-            raise AIHarnessError("LLM provider returned no completion choices.")
-
-        content = response.choices[0].message.content
-        if not content or not content.strip():
-            raise AIHarnessError("LLM provider returned an empty response.")
-
-        return content.strip()
+            raise AIHarnessError(f"Unexpected LLM streaming failure: {exc}") from exc
+        finally:
+            if stream is not None and hasattr(stream, "close"):
+                await stream.close()
 
     async def close(self) -> None:
         """Close the underlying async HTTP client."""

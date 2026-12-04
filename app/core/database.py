@@ -33,11 +33,3 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """Yield an async database session for FastAPI request dependencies."""
     async with AsyncSessionLocal() as session:
         yield session
-
-
-async def init_db() -> None:
-    """Create database tables if they do not exist."""
-    import app.models  # noqa: F401
-
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
