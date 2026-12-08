@@ -1,12 +1,13 @@
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.core.templates import STARTER_TEMPLATES
+from app.core.templates import get_starter_templates
 from app.models.character import Character
 from app.models.user import User
 from app.schemas.character import CharacterCreate, CharacterOut, CharacterTemplateOut
@@ -36,10 +37,11 @@ async def get_owned_character(
 
 @router.get("/templates", response_model=list[CharacterTemplateOut])
 async def list_character_templates(
+    lang: Literal["en", "ru"] = Query(default="en"),
     current_user: User = Depends(get_current_user),
 ) -> list[CharacterTemplateOut]:
-    """Return starter dark-fantasy D&D 5e templates."""
-    return STARTER_TEMPLATES
+    """Return localized starter dark-fantasy D&D 5e templates."""
+    return get_starter_templates(lang)
 
 
 @router.get("", response_model=list[CharacterOut])

@@ -30,7 +30,7 @@ class CharacterCreate(BaseModel):
     inventory: list[str] = Field(default_factory=list)
     backstory: str = Field(default="", max_length=4000)
     current_location: str = Field(
-        default="Неизвестные земли",
+        default="Unknown Lands",
         min_length=1,
         max_length=150,
     )

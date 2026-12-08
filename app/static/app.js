@@ -1,24 +1,233 @@
 "use strict";
 
-const STAT_META = [
-  { key: "str", label: "СИЛ" },
-  { key: "dex", label: "ЛОВ" },
-  { key: "con", label: "ТЕЛ" },
-  { key: "int", label: "ИНТ" },
-  { key: "wis", label: "МУД" },
-  { key: "cha", label: "ХАР" },
-];
+const LANG_STORAGE_KEY = "app_lang";
+
+const I18N = {
+  en: {
+    pageTitle: "Chronicles of the Abyss — Solo D&D 5e",
+    brandTitle: "Chronicles of the Abyss",
+    brandSubtitle: "Solo D&D 5e Campaign • Dark Fantasy",
+    tabLogin: "Sign In",
+    tabRegister: "Register",
+    labelUsername: "Player Name",
+    placeholderUsername: "3–30 characters, no spaces",
+    labelPassword: "Password",
+    placeholderPassword: "Minimum 6 characters",
+    btnLoginSubmit: "Enter the Tavern",
+    btnRegisterSubmit: "Create Account",
+    hubPlayerPrefix: "Player:",
+    btnCreateCharacter: "+ Create Character",
+    btnLogout: "Sign Out",
+    hubHeading: "Your Heroes",
+    hubDesc: "Choose a hero to resume your chronicle or forge a new adventurer.",
+    hubEmptyText: "You have no heroes yet.",
+    btnEmptyCreate: "+ Create First Character",
+    btnBackToHub: "← Back to Character Hub",
+    creatorHeading: "Character Creator",
+    templatesHeading: "Quick Templates",
+    templatesDesc: "Pick a dark-fantasy archetype to autofill the sheet, or customize everything below.",
+    sheetFormHeading: "Character Sheet",
+    labelCharName: "Hero Name *",
+    placeholderCharName: "e.g., Garrick",
+    labelStartLocation: "Starting Location *",
+    defaultStartLocation: "The Broken Blade Tavern",
+    labelRace: "Race *",
+    placeholderRace: "Human, Tiefling...",
+    labelClass: "Class *",
+    placeholderClass: "Fighter, Rogue, Wizard...",
+    labelMaxHp: "Max HP *",
+    labelAc: "Armor Class (AC) *",
+    labelStatsRange: "Ability Scores (3–20)",
+    labelInventory: "Inventory & Gear",
+    placeholderInventory: "Add item (e.g., Torch)",
+    btnAddItem: "Add",
+    labelBackstory: "Backstory",
+    placeholderBackstory: "Brief hero history, motives, scars, and secrets...",
+    btnCreateAndStart: "Create & Begin Adventure",
+    btnToggleSheet: "Character Sheet ▾",
+    sheetHpLabel: "Hit Points (HP)",
+    sheetAcLabel: "AC",
+    sheetStatsHeading: "Ability Scores",
+    sheetLocationHeading: "Current Location",
+    sheetInventoryHeading: "Inventory",
+    sheetBackstoryHeading: "Backstory",
+    chatTitle: "Adventure Chronicle",
+    chatSubtitle: "Dungeon Master • Solo Campaign",
+    placeholderChat: "Describe your action or speak your words...",
+    btnSendAction: "Act",
+    chatHint: "Enter to send • Shift+Enter for new line",
+    modalDeleteTitle: "Delete character?",
+    btnCancel: "Cancel",
+    btnDeleteForever: "Delete Forever",
+    dmRole: "Dungeon Master",
+    playerFallbackRole: "Adventurer",
+    levelLabel: "Level",
+    hpShort: "HP",
+    acShort: "AC",
+    locationLabel: "Location",
+    btnContinueGame: "Continue",
+    btnDelete: "Delete",
+    emptyInventory: "Empty",
+    emptyBackstory: "No backstory provided.",
+    removeItemAria: "Remove",
+    deleteConfirmText: (name) =>
+      `Hero "${name}" and their entire campaign chronicle will be permanently deleted.`,
+    typingOpening: "The Dungeon Master is preparing the opening scene...",
+    typingTurn: "The Dungeon Master is weaving the tale...",
+    errSessionExpired: "Your session has expired. Please sign in again.",
+    errUsernameInvalid: "Player name must be 3–30 characters with no spaces.",
+    errPasswordInvalid: "Password must be at least 6 characters (max 72 bytes).",
+    errUserExists: "A player with this name already exists.",
+    errInvalidCreds: "Invalid player name or password.",
+    errAuthGeneric: "Authentication failed.",
+    errNetwork: "Could not reach the server.",
+    errLoadChars: "Failed to load characters.",
+    errDeleteChar: "Failed to delete character.",
+    errStatsRange: "All ability scores must be whole numbers between 3 and 20.",
+    errRequiredFields: "Please fill in hero name, race, class, and starting location.",
+    errCreateChar: "Failed to create character.",
+    errLoadHistory: "Failed to load campaign history.",
+    errStartScenePrefix: "Could not start the opening scene:",
+    errStartGeneric: "Failed to start the campaign.",
+    errStreamUnavailable: "Streaming response is unavailable.",
+    errEmptyReply: "The Dungeon Master fell silent.",
+    errChatInterrupted: "Chronicle interrupted:",
+    errServerStatus: (status) => `Server error (${status})`,
+    defaultInventory: ["Longsword", "Leather Armor", "Torch (2)"],
+    stats: [
+      { key: "str", label: "STR" },
+      { key: "dex", label: "DEX" },
+      { key: "con", label: "CON" },
+      { key: "int", label: "INT" },
+      { key: "wis", label: "WIS" },
+      { key: "cha", label: "CHA" },
+    ],
+  },
+  ru: {
+    pageTitle: "Хроники Бездны — Соло D&D 5e",
+    brandTitle: "Хроники Бездны",
+    brandSubtitle: "Соло-кампания D&D 5e • Тёмное фэнтези",
+    tabLogin: "Вход",
+    tabRegister: "Регистрация",
+    labelUsername: "Имя игрока",
+    placeholderUsername: "От 3 до 30 символов без пробелов",
+    labelPassword: "Пароль",
+    placeholderPassword: "Минимум 6 символов",
+    btnLoginSubmit: "Войти в таверну",
+    btnRegisterSubmit: "Создать учётную запись",
+    hubPlayerPrefix: "Игрок:",
+    btnCreateCharacter: "+ Создать персонажа",
+    btnLogout: "Выйти",
+    hubHeading: "Ваши герои",
+    hubDesc: "Выберите героя для продолжения хроники или создайте нового искателя приключений.",
+    hubEmptyText: "У вас пока нет ни одного героя.",
+    btnEmptyCreate: "+ Создать первого персонажа",
+    btnBackToHub: "← К выбору персонажа",
+    creatorHeading: "Создание персонажа",
+    templatesHeading: "Быстрые шаблоны",
+    templatesDesc: "Выберите готовый архетип тёмного фэнтези или настройте характеристики вручную ниже.",
+    sheetFormHeading: "Лист героя",
+    labelCharName: "Имя героя *",
+    placeholderCharName: "Например: Гаррик",
+    labelStartLocation: "Стартовая локация *",
+    defaultStartLocation: "Трактир «Сломанный Клинок»",
+    labelRace: "Раса *",
+    placeholderRace: "Человек, Тифлинг...",
+    labelClass: "Класс *",
+    placeholderClass: "Воин, Плут, Волшебник...",
+    labelMaxHp: "Макс. ОЗ (HP) *",
+    labelAc: "Класс Доспеха (КД / AC) *",
+    labelStatsRange: "Характеристики (3–20)",
+    labelInventory: "Инвентарь и снаряжение",
+    placeholderInventory: "Добавить предмет (например: Факел)",
+    btnAddItem: "Добавить",
+    labelBackstory: "Предыстория",
+    placeholderBackstory: "Краткая история героя, его мотивы, шрамы и тайны...",
+    btnCreateAndStart: "Создать и начать приключение",
+    btnToggleSheet: "Лист персонажа ▾",
+    sheetHpLabel: "Здоровье (ОЗ)",
+    sheetAcLabel: "КД",
+    sheetStatsHeading: "Характеристики",
+    sheetLocationHeading: "Текущая локация",
+    sheetInventoryHeading: "Инвентарь",
+    sheetBackstoryHeading: "Предыстория",
+    chatTitle: "Хроника приключения",
+    chatSubtitle: "Мастер подземелий • Соло-кампания",
+    placeholderChat: "Опишите ваше действие или слова героя...",
+    btnSendAction: "Действовать",
+    chatHint: "Enter — отправить • Shift+Enter — новая строка",
+    modalDeleteTitle: "Удалить персонажа?",
+    btnCancel: "Отмена",
+    btnDeleteForever: "Удалить навсегда",
+    dmRole: "Мастер подземелий",
+    playerFallbackRole: "Игрок",
+    levelLabel: "Уровень",
+    hpShort: "ОЗ",
+    acShort: "КД",
+    locationLabel: "Локация",
+    btnContinueGame: "Продолжить игру",
+    btnDelete: "Удалить",
+    emptyInventory: "Пусто",
+    emptyBackstory: "Предыстория не указана.",
+    removeItemAria: "Удалить",
+    deleteConfirmText: (name) =>
+      `Персонаж «${name}» и вся история его приключения будут удалены безвозвратно.`,
+    typingOpening: "Мастер подземелий открывает первую сцену...",
+    typingTurn: "Мастер подземелий плетёт нить судьбы...",
+    errSessionExpired: "Сессия истекла. Пожалуйста, войдите снова.",
+    errUsernameInvalid: "Имя игрока должно содержать от 3 до 30 символов без пробелов.",
+    errPasswordInvalid: "Пароль должен содержать минимум 6 символов (до 72 байт).",
+    errUserExists: "Пользователь с таким именем уже существует.",
+    errInvalidCreds: "Неверное имя пользователя или пароль.",
+    errAuthGeneric: "Ошибка авторизации.",
+    errNetwork: "Не удалось связаться с сервером.",
+    errLoadChars: "Не удалось загрузить персонажей.",
+    errDeleteChar: "Не удалось удалить персонажа.",
+    errStatsRange: "Все характеристики должны быть целыми числами от 3 до 20.",
+    errRequiredFields: "Заполните имя, расу, класс и стартовую локацию героя.",
+    errCreateChar: "Ошибка при создании персонажа.",
+    errLoadHistory: "Не удалось загрузить историю кампании.",
+    errStartScenePrefix: "Не удалось начать сцену:",
+    errStartGeneric: "Не удалось начать приключение.",
+    errStreamUnavailable: "Потоковый ответ недоступен.",
+    errEmptyReply: "Мастер подземелий не прислал ответ.",
+    errChatInterrupted: "Хроника прервана:",
+    errServerStatus: (status) => `Ошибка сервера (${status})`,
+    defaultInventory: ["Длинный меч", "Кожаный доспех", "Факел (2 шт.)"],
+    stats: [
+      { key: "str", label: "СИЛ" },
+      { key: "dex", label: "ЛОВ" },
+      { key: "con", label: "ТЕЛ" },
+      { key: "int", label: "ИНТ" },
+      { key: "wis", label: "МУД" },
+      { key: "cha", label: "ХАР" },
+    ],
+  },
+};
+
+function getInitialLang() {
+  const saved = localStorage.getItem(LANG_STORAGE_KEY);
+  return saved === "ru" ? "ru" : "en";
+}
 
 const state = {
+  lang: getInitialLang(),
+  currentView: "auth",
   user: null,
   authMode: "login",
-  templates: [],
+  templatesCache: {},
   characters: [],
   activeCharacter: null,
-  creatorInventory: ["Длинный меч", "Кожаный доспех", "Факел (2 шт.)"],
+  creatorInventory: [],
+  creatorDirty: false,
   isStreaming: false,
-  pendingDeleteId: null,
+  pendingDeleteChar: null,
 };
+state.creatorInventory = [...I18N[state.lang].defaultInventory];
+
+function t(key) {
+  return I18N[state.lang][key];
+}
 
 // Views
 const views = {
@@ -88,7 +297,10 @@ const confirmText = document.getElementById("confirm-text");
 const btnConfirmCancel = document.getElementById("btn-confirm-cancel");
 const btnConfirmDelete = document.getElementById("btn-confirm-delete");
 
+const langButtons = document.querySelectorAll(".lang-btn");
+
 function showView(viewKey) {
+  state.currentView = viewKey;
   Object.entries(views).forEach(([key, el]) => {
     el.classList.toggle("hidden", key !== viewKey);
   });
@@ -127,9 +339,77 @@ async function apiFetch(url, options = {}) {
     state.user = null;
     state.activeCharacter = null;
     showView("auth");
-    throw new Error("Сессия истекла. Пожалуйста, войдите снова.");
+    throw new Error(t("errSessionExpired"));
   }
   return response;
+}
+
+// --- Localization ---
+function applyStaticTranslations() {
+  document.documentElement.lang = state.lang;
+  document.title = t("pageTitle");
+
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.dataset.i18n;
+    if (key && typeof t(key) === "string") {
+      el.textContent = t(key);
+    }
+  });
+
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    const key = el.dataset.i18nPlaceholder;
+    if (key && typeof t(key) === "string") {
+      el.setAttribute("placeholder", t(key));
+    }
+  });
+
+  t("stats").forEach(({ key, label }) => {
+    const labelEl = document.querySelector(`[data-stat-label="${key}"]`);
+    if (labelEl) {
+      labelEl.textContent = label;
+    }
+  });
+
+  langButtons.forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.lang === state.lang);
+  });
+
+  authSubmitBtn.textContent =
+    state.authMode === "login" ? t("btnLoginSubmit") : t("btnRegisterSubmit");
+}
+
+async function setLanguage(newLang) {
+  if (newLang !== "en" && newLang !== "ru") return;
+  if (newLang === state.lang) return;
+
+  const prevDefaultLoc = I18N[state.lang].defaultStartLocation;
+  state.lang = newLang;
+  localStorage.setItem(LANG_STORAGE_KEY, newLang);
+
+  applyStaticTranslations();
+
+  if (!state.creatorDirty) {
+    state.creatorInventory = [...t("defaultInventory")];
+    if (charLocationInput.value === prevDefaultLoc) {
+      charLocationInput.value = t("defaultStartLocation");
+    }
+  }
+
+  if (state.currentView === "hub") {
+    renderCharactersHub();
+  } else if (state.currentView === "creator") {
+    renderInventoryTags();
+    await loadTemplates(true);
+  } else if (state.currentView === "game" && state.activeCharacter) {
+    renderCharacterSheet(state.activeCharacter);
+    chatLog.querySelectorAll('.message.assistant .message-role').forEach((el) => {
+      el.textContent = t("dmRole");
+    });
+  }
+
+  if (!confirmModal.classList.contains("hidden") && state.pendingDeleteChar) {
+    confirmText.textContent = t("deleteConfirmText")(state.pendingDeleteChar.name);
+  }
 }
 
 // --- Safe Markdown DOM Renderer ---
@@ -186,7 +466,7 @@ function setAuthMode(mode) {
   tabLogin.setAttribute("aria-selected", String(isLogin));
   tabRegister.setAttribute("aria-selected", String(!isLogin));
   authPassword.setAttribute("autocomplete", isLogin ? "current-password" : "new-password");
-  authSubmitBtn.textContent = isLogin ? "Войти в таверну" : "Создать учётную запись";
+  authSubmitBtn.textContent = isLogin ? t("btnLoginSubmit") : t("btnRegisterSubmit");
 }
 
 async function handleAuthSubmit(event) {
@@ -196,11 +476,11 @@ async function handleAuthSubmit(event) {
   const username = authUsername.value.trim();
   const password = authPassword.value;
   if (username.length < 3 || username.length > 30 || /\s/.test(username)) {
-    showInlineError(authError, "Имя игрока должно содержать от 3 до 30 символов без пробелов.");
+    showInlineError(authError, t("errUsernameInvalid"));
     return;
   }
-  if (password.length < 6) {
-    showInlineError(authError, "Пароль должен содержать минимум 6 символов.");
+  if (password.length < 6 || new TextEncoder().encode(password).length > 72) {
+    showInlineError(authError, t("errPasswordInvalid"));
     return;
   }
 
@@ -214,14 +494,18 @@ async function handleAuthSubmit(event) {
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) {
-      showInlineError(authError, extractApiError(data, "Ошибка авторизации."));
+      let msg = t("errAuthGeneric");
+      if (response.status === 409) msg = t("errUserExists");
+      else if (response.status === 401) msg = t("errInvalidCreds");
+      else msg = extractApiError(data, msg);
+      showInlineError(authError, msg);
       return;
     }
     state.user = data;
     authPassword.value = "";
     await openHubView();
   } catch (err) {
-    showInlineError(authError, err.message || "Не удалось связаться с сервером.");
+    showInlineError(authError, err.message || t("errNetwork"));
   } finally {
     authSubmitBtn.disabled = false;
   }
@@ -248,13 +532,13 @@ async function loadCharacters() {
     const response = await apiFetch("/characters");
     const data = await response.json().catch(() => null);
     if (!response.ok) {
-      showInlineError(hubError, extractApiError(data, "Не удалось загрузить персонажей."));
+      showInlineError(hubError, extractApiError(data, t("errLoadChars")));
       return;
     }
     state.characters = data || [];
     renderCharactersHub();
   } catch (err) {
-    showInlineError(hubError, err.message || "Ошибка загрузки списка героев.");
+    showInlineError(hubError, err.message || t("errLoadChars"));
   }
 }
 
@@ -273,22 +557,22 @@ function renderCharactersHub() {
     title.textContent = ch.name;
     const sub = document.createElement("div");
     sub.className = "char-card-sub";
-    sub.textContent = `${ch.race} • ${ch.char_class} • Уровень ${ch.level}`;
+    sub.textContent = `${ch.race} • ${ch.char_class} • ${t("levelLabel")} ${ch.level}`;
     head.append(title, sub);
 
     const meta = document.createElement("div");
     meta.className = "char-card-meta";
     const hpPill = document.createElement("span");
     hpPill.className = "meta-pill";
-    hpPill.textContent = `ОЗ: ${ch.hp}/${ch.max_hp}`;
+    hpPill.textContent = `${t("hpShort")}: ${ch.hp}/${ch.max_hp}`;
     const acPill = document.createElement("span");
     acPill.className = "meta-pill";
-    acPill.textContent = `КД: ${ch.ac}`;
+    acPill.textContent = `${t("acShort")}: ${ch.ac}`;
     meta.append(hpPill, acPill);
 
     const loc = document.createElement("div");
     loc.className = "char-card-loc";
-    loc.textContent = `Локация: ${ch.current_location}`;
+    loc.textContent = `${t("locationLabel")}: ${ch.current_location}`;
 
     const actions = document.createElement("div");
     actions.className = "char-card-actions";
@@ -296,13 +580,13 @@ function renderCharactersHub() {
     const playBtn = document.createElement("button");
     playBtn.type = "button";
     playBtn.className = "btn btn-primary";
-    playBtn.textContent = "Продолжить игру";
+    playBtn.textContent = t("btnContinueGame");
     playBtn.addEventListener("click", () => openGameView(ch));
 
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "btn btn-danger";
-    delBtn.textContent = "Удалить";
+    delBtn.textContent = t("btnDelete");
     delBtn.addEventListener("click", () => requestDeleteCharacter(ch));
 
     actions.append(playBtn, delBtn);
@@ -312,31 +596,31 @@ function renderCharactersHub() {
 }
 
 function requestDeleteCharacter(character) {
-  state.pendingDeleteId = character.id;
-  confirmText.textContent = `Персонаж «${character.name}» и вся история его приключения будут удалены безвозвратно.`;
+  state.pendingDeleteChar = character;
+  confirmText.textContent = t("deleteConfirmText")(character.name);
   confirmModal.classList.remove("hidden");
 }
 
 function closeDeleteModal() {
-  state.pendingDeleteId = null;
+  state.pendingDeleteChar = null;
   confirmModal.classList.add("hidden");
 }
 
 async function confirmDeleteCharacter() {
-  if (!state.pendingDeleteId) return;
-  const targetId = state.pendingDeleteId;
+  if (!state.pendingDeleteChar) return;
+  const targetId = state.pendingDeleteChar.id;
   btnConfirmDelete.disabled = true;
   try {
     const response = await apiFetch(`/characters/${targetId}`, { method: "DELETE" });
     if (!response.ok) {
       const data = await response.json().catch(() => null);
-      showInlineError(hubError, extractApiError(data, "Не удалось удалить персонажа."));
+      showInlineError(hubError, extractApiError(data, t("errDeleteChar")));
     } else {
       state.characters = state.characters.filter((c) => c.id !== targetId);
       renderCharactersHub();
     }
   } catch (err) {
-    showInlineError(hubError, err.message || "Ошибка при удалении персонажа.");
+    showInlineError(hubError, err.message || t("errDeleteChar"));
   } finally {
     btnConfirmDelete.disabled = false;
     closeDeleteModal();
@@ -347,27 +631,37 @@ async function confirmDeleteCharacter() {
 async function openCreatorView() {
   showView("creator");
   clearInlineError(creatorError);
+  if (!state.creatorDirty) {
+    charLocationInput.value = t("defaultStartLocation");
+    state.creatorInventory = [...t("defaultInventory")];
+  }
   renderInventoryTags();
   updateAllStatModifiers();
-  if (state.templates.length === 0) {
-    await loadTemplates();
-  }
+  await loadTemplates();
 }
 
-async function loadTemplates() {
+async function loadTemplates(forceRender = false) {
+  const lang = state.lang;
+  if (state.templatesCache[lang]) {
+    renderTemplates(state.templatesCache[lang]);
+    return;
+  }
   try {
-    const response = await apiFetch("/characters/templates");
+    const response = await apiFetch(`/characters/templates?lang=${lang}`);
     if (!response.ok) return;
-    state.templates = await response.json();
-    renderTemplates();
+    const templates = await response.json();
+    state.templatesCache[lang] = templates;
+    if (state.lang === lang || forceRender) {
+      renderTemplates(templates);
+    }
   } catch (err) {
     console.error("Failed to fetch templates:", err);
   }
 }
 
-function renderTemplates() {
+function renderTemplates(templates) {
   templatesGrid.replaceChildren();
-  for (const tpl of state.templates) {
+  for (const tpl of templates) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "template-card";
@@ -391,6 +685,7 @@ function renderTemplates() {
 }
 
 function applyTemplate(tpl) {
+  state.creatorDirty = true;
   charNameInput.value = tpl.name;
   charRaceInput.value = tpl.race;
   charClassInput.value = tpl.char_class;
@@ -434,8 +729,9 @@ function renderInventoryTags() {
     removeBtn.type = "button";
     removeBtn.className = "inv-tag-remove";
     removeBtn.textContent = "×";
-    removeBtn.setAttribute("aria-label", `Удалить ${item}`);
+    removeBtn.setAttribute("aria-label", `${t("removeItemAria")} ${item}`);
     removeBtn.addEventListener("click", () => {
+      state.creatorDirty = true;
       state.creatorInventory.splice(index, 1);
       renderInventoryTags();
     });
@@ -448,6 +744,7 @@ function renderInventoryTags() {
 function addInventoryItem() {
   const raw = inventoryInput.value.trim();
   if (!raw) return;
+  state.creatorDirty = true;
   state.creatorInventory.push(raw);
   inventoryInput.value = "";
   renderInventoryTags();
@@ -465,7 +762,7 @@ async function handleCreateCharacter(event) {
   for (const input of statInputs) {
     const val = Number(input.value);
     if (!Number.isInteger(val) || val < 3 || val > 20) {
-      showInlineError(creatorError, "Все характеристики должны быть целыми числами от 3 до 20.");
+      showInlineError(creatorError, t("errStatsRange"));
       return;
     }
     statsPayload[input.dataset.stat] = val;
@@ -488,7 +785,7 @@ async function handleCreateCharacter(event) {
   };
 
   if (!payload.name || !payload.race || !payload.char_class || !payload.current_location) {
-    showInlineError(creatorError, "Заполните имя, расу, класс и стартовую локацию героя.");
+    showInlineError(creatorError, t("errRequiredFields"));
     return;
   }
 
@@ -501,12 +798,13 @@ async function handleCreateCharacter(event) {
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) {
-      showInlineError(creatorError, extractApiError(data, "Ошибка при создании персонажа."));
+      showInlineError(creatorError, extractApiError(data, t("errCreateChar")));
       return;
     }
+    state.creatorDirty = false;
     await openGameView(data);
   } catch (err) {
-    showInlineError(creatorError, err.message || "Не удалось создать персонажа.");
+    showInlineError(creatorError, err.message || t("errCreateChar"));
   } finally {
     btnCreateCharacter.disabled = false;
   }
@@ -515,16 +813,16 @@ async function handleCreateCharacter(event) {
 // --- Game View ---
 function renderCharacterSheet(character) {
   sheetName.textContent = character.name;
-  sheetSubtitle.textContent = `${character.race} • ${character.char_class} • Уровень ${character.level}`;
+  sheetSubtitle.textContent = `${character.race} • ${character.char_class} • ${t("levelLabel")} ${character.level}`;
   sheetHpText.textContent = `${character.hp} / ${character.max_hp}`;
   const hpPct = Math.max(0, Math.min(100, Math.round((character.hp / Math.max(1, character.max_hp)) * 100)));
   sheetHpFill.style.width = `${hpPct}%`;
   sheetAc.textContent = String(character.ac);
   sheetLocation.textContent = character.current_location;
-  sheetBackstory.textContent = character.backstory ? character.backstory : "Предыстория не указана.";
+  sheetBackstory.textContent = character.backstory ? character.backstory : t("emptyBackstory");
 
   sheetStats.replaceChildren();
-  for (const { key, label } of STAT_META) {
+  for (const { key, label } of t("stats")) {
     const score = Number(character.stats[key] ?? 10);
     const cell = document.createElement("div");
     cell.className = "sheet-stat-cell";
@@ -548,7 +846,7 @@ function renderCharacterSheet(character) {
   sheetInventory.replaceChildren();
   if (!character.inventory || character.inventory.length === 0) {
     const emptyLi = document.createElement("li");
-    emptyLi.textContent = "Пусто";
+    emptyLi.textContent = t("emptyInventory");
     sheetInventory.appendChild(emptyLi);
   } else {
     for (const item of character.inventory) {
@@ -570,7 +868,10 @@ function createMessageNode(role, content) {
   if (role !== "error") {
     const label = document.createElement("div");
     label.className = "message-role";
-    label.textContent = role === "user" ? state.activeCharacter?.name || "Игрок" : "Мастер Подземелий";
+    label.textContent =
+      role === "user"
+        ? state.activeCharacter?.name || t("playerFallbackRole")
+        : t("dmRole");
     article.appendChild(label);
   }
 
@@ -585,7 +886,7 @@ function createMessageNode(role, content) {
   return { article, body };
 }
 
-function setStreamingState(isStreaming, indicatorText = "Мастер Подземелий плетёт нить судьбы...") {
+function setStreamingState(isStreaming, indicatorText = t("typingTurn")) {
   state.isStreaming = isStreaming;
   messageInput.disabled = isStreaming;
   sendBtn.disabled = isStreaming;
@@ -616,7 +917,7 @@ function autoResizeInput() {
 
 async function consumeSseStream(response, onToken) {
   if (!response.body) {
-    throw new Error("Потоковый ответ недоступен.");
+    throw new Error(t("errStreamUnavailable"));
   }
 
   const reader = response.body.getReader();
@@ -632,7 +933,7 @@ async function consumeSseStream(response, onToken) {
       if (!jsonStr) continue;
       const event = JSON.parse(jsonStr);
       if (event.type === "error") {
-        throw new Error(event.detail || "Ошибка генерации ответа.");
+        throw new Error(event.detail || t("errEmptyReply"));
       }
       if (event.type === "token" && event.content) {
         if (!assistantNode) {
@@ -661,7 +962,7 @@ async function consumeSseStream(response, onToken) {
       processBlock(buffer);
     }
     if (!accumulated.trim()) {
-      throw new Error("Мастер Подземелий не прислал ответ.");
+      throw new Error(t("errEmptyReply"));
     }
   } catch (err) {
     if (assistantNode && assistantNode.article.parentNode) {
@@ -682,7 +983,7 @@ async function openGameView(character) {
     const response = await apiFetch(`/characters/${character.id}/messages`);
     const data = await response.json().catch(() => null);
     if (!response.ok) {
-      createMessageNode("error", extractApiError(data, "Не удалось загрузить историю кампании."));
+      createMessageNode("error", extractApiError(data, t("errLoadHistory")));
       return;
     }
 
@@ -696,15 +997,17 @@ async function openGameView(character) {
 
     await startOpeningScene(character.id);
   } catch (err) {
-    createMessageNode("error", err.message || "Ошибка загрузки кампании.");
+    createMessageNode("error", err.message || t("errLoadHistory"));
   }
 }
 
 async function startOpeningScene(characterId) {
-  setStreamingState(true, "Мастер Подземелий открывает первую сцену...");
+  setStreamingState(true, t("typingOpening"));
   try {
     const response = await apiFetch(`/characters/${characterId}/start`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lang: state.lang }),
     });
 
     if (response.status === 409) {
@@ -718,7 +1021,7 @@ async function startOpeningScene(characterId) {
 
     if (!response.ok) {
       const data = await response.json().catch(() => null);
-      throw new Error(extractApiError(data, "Не удалось начать приключение."));
+      throw new Error(extractApiError(data, t("errStartGeneric")));
     }
 
     await consumeSseStream(response, (bodyEl, fullText) => {
@@ -726,7 +1029,7 @@ async function startOpeningScene(characterId) {
       scrollChatToBottom();
     });
   } catch (err) {
-    createMessageNode("error", `Не удалось начать сцену: ${err.message}`);
+    createMessageNode("error", `${t("errStartScenePrefix")} ${err.message}`);
   } finally {
     setStreamingState(false);
     messageInput.focus();
@@ -741,18 +1044,18 @@ async function handleSendMessage(event) {
   const userNode = createMessageNode("user", text);
   messageInput.value = "";
   autoResizeInput();
-  setStreamingState(true);
+  setStreamingState(true, t("typingTurn"));
 
   try {
     const response = await apiFetch(`/characters/${state.activeCharacter.id}/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text }),
+      body: JSON.stringify({ message: text, lang: state.lang }),
     });
 
     if (!response.ok) {
       const data = await response.json().catch(() => null);
-      throw new Error(extractApiError(data, `Ошибка сервера (${response.status})`));
+      throw new Error(extractApiError(data, t("errServerStatus")(response.status)));
     }
 
     await consumeSseStream(response, (bodyEl, fullText) => {
@@ -765,7 +1068,7 @@ async function handleSendMessage(event) {
     }
     messageInput.value = text;
     autoResizeInput();
-    createMessageNode("error", `Хроника прервана: ${err.message}`);
+    createMessageNode("error", `${t("errChatInterrupted")} ${err.message}`);
   } finally {
     setStreamingState(false);
     messageInput.focus();
@@ -773,6 +1076,10 @@ async function handleSendMessage(event) {
 }
 
 // --- Event Listeners ---
+langButtons.forEach((btn) => {
+  btn.addEventListener("click", () => setLanguage(btn.dataset.lang));
+});
+
 tabLogin.addEventListener("click", () => setAuthMode("login"));
 tabRegister.addEventListener("click", () => setAuthMode("register"));
 authForm.addEventListener("submit", handleAuthSubmit);
@@ -787,6 +1094,11 @@ inventoryInput.addEventListener("keydown", (e) => {
     e.preventDefault();
     addInventoryItem();
   }
+});
+[charNameInput, charLocationInput, charRaceInput, charClassInput, charBackstoryInput].forEach((el) => {
+  el.addEventListener("input", () => {
+    state.creatorDirty = true;
+  });
 });
 statInputs.forEach((input) => input.addEventListener("input", updateAllStatModifiers));
 creatorForm.addEventListener("submit", handleCreateCharacter);
@@ -810,6 +1122,7 @@ messageInput.addEventListener("keydown", (e) => {
 
 // --- Boot ---
 window.addEventListener("DOMContentLoaded", async () => {
+  applyStaticTranslations();
   try {
     const response = await fetch("/auth/me", { credentials: "same-origin" });
     if (response.ok) {

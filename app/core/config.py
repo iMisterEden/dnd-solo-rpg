@@ -13,7 +13,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    APP_TITLE: str = "Хроники Бездны — Соло D&D"
+    APP_TITLE: str = "Chronicles of the Abyss — Solo D&D"
     DATABASE_URL: str = (
         "postgresql+asyncpg://dnd_user:dnd_secret_password@db:5432/dnd_solo"
     )

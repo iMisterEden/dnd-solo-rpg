@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,17 +18,24 @@ from app.core.security import get_current_user
 from app.models.character import Character
 from app.models.chat import ChatMessage
 from app.models.user import User
-from app.schemas.chat import ChatMessageOut, ChatRequest
+from app.schemas.chat import ChatMessageOut, ChatRequest, StartCampaignRequest
 
 router = APIRouter()
 
 INDEX_HTML_PATH = Path(__file__).resolve().parent.parent / "static" / "index.html"
 
-OPENING_SCENE_INSTRUCTION = (
-    "Открой сольную кампанию немедленно: опиши атмосферную первую сцену в мире тёмного фэнтези "
-    "специально для этого героя, учитывая его расу, класс, снаряжение, текущую локацию и предысторию. "
-    "Заверши сцену ясным крючком или угрозой, требующей первого решения игрока."
-)
+OPENING_SCENE_INSTRUCTIONS: dict[str, str] = {
+    "en": (
+        "Open this solo campaign immediately in English: narrate an atmospheric opening scene in a "
+        "dark-fantasy world tailored specifically to this hero's race, class, gear, current location, "
+        "and backstory. End with a clear hook or looming threat inviting the player's first decision."
+    ),
+    "ru": (
+        "Открой сольную кампанию немедленно на русском языке: опиши атмосферную первую сцену в мире "
+        "тёмного фэнтези специально для этого героя, учитывая его расу, класс, снаряжение, текущую "
+        "локацию и предысторию. Заверши сцену ясным крючком или угрозой, требующей первого решения игрока."
+    ),
+}
 
 SSE_HEADERS = {
     "Cache-Control": "no-cache",
@@ -43,7 +50,7 @@ def get_ai_harness(request: Request) -> AIHarness:
 
 
 async def _delete_message_by_id(message_id: int) -> None:
-    """Delete a persisted user message in a fresh session if LLM generation fails."""
+    """Delete a persisted user message in a fresh session if generation fails."""
     async with AsyncSessionLocal() as cleanup_db:
         await cleanup_db.execute(
             delete(ChatMessage).where(ChatMessage.id == message_id)
@@ -106,6 +113,7 @@ async def list_character_messages(
 @router.post("/characters/{character_id}/start")
 async def start_character_campaign(
     character_id: UUID,
+    payload: StartCampaignRequest = Body(default_factory=StartCampaignRequest),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     ai_harness: AIHarness = Depends(get_ai_harness),
@@ -120,17 +128,20 @@ async def start_character_campaign(
     if existing_count > 0:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Кампания для этого персонажа уже начата.",
+            detail="Campaign already started for this character.",
         )
 
     db.expunge(character)
+    lang = payload.lang
+    instruction = OPENING_SCENE_INSTRUCTIONS[lang]
 
     async def event_stream() -> AsyncGenerator[str, None]:
         chunks: list[str] = []
         reply_stream = ai_harness.stream_reply(
             character=character,
             history=[],
-            extra_instruction=OPENING_SCENE_INSTRUCTION,
+            extra_instruction=instruction,
+            lang=lang,
         )
         try:
             async for token in reply_stream:
@@ -139,7 +150,7 @@ async def start_character_campaign(
 
             full_reply = "".join(chunks).strip()
             if not full_reply:
-                raise AIHarnessError("LLM вернула пустую вступительную сцену.")
+                raise AIHarnessError("Empty opening scene.")
 
             await _persist_assistant_message(character.id, full_reply)
             yield _sse_event({"type": "done"})
@@ -189,6 +200,7 @@ async def chat_with_character(
     history = [{"role": msg.role, "content": msg.content} for msg in recent_messages]
 
     db.expunge(character)
+    lang = payload.lang
 
     async def event_stream() -> AsyncGenerator[str, None]:
         chunks: list[str] = []
@@ -196,6 +208,7 @@ async def chat_with_character(
         reply_stream = ai_harness.stream_reply(
             character=character,
             history=history,
+            lang=lang,
         )
         try:
             async for token in reply_stream:
@@ -204,7 +217,7 @@ async def chat_with_character(
 
             full_reply = "".join(chunks).strip()
             if not full_reply:
-                raise AIHarnessError("LLM вернула пустой ответ.")
+                raise AIHarnessError("Empty response from Dungeon Master.")
 
             await _persist_assistant_message(character.id, full_reply)
             completed = True
