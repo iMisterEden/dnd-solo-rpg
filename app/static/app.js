@@ -23,6 +23,7 @@ const I18N = {
     hubEmptyText: "You have no heroes yet.",
     btnEmptyCreate: "+ Create First Character",
     btnBackToHub: "← Back to Character Hub",
+    btnBackShort: "← Back",
     creatorHeading: "Character Creator",
     templatesHeading: "Quick Templates",
     templatesDesc: "Pick a dark-fantasy archetype to autofill the sheet, or customize everything below.",
@@ -44,7 +45,7 @@ const I18N = {
     labelBackstory: "Backstory",
     placeholderBackstory: "Brief hero history, motives, scars, and secrets...",
     btnCreateAndStart: "Create & Begin Adventure",
-    btnToggleSheet: "Character Sheet ▾",
+    btnMobileSheet: "Sheet",
     sheetHpLabel: "Hit Points (HP)",
     sheetAcLabel: "AC",
     sheetStatsHeading: "Ability Scores",
@@ -53,7 +54,7 @@ const I18N = {
     sheetBackstoryHeading: "Backstory",
     chatTitle: "Adventure Chronicle",
     chatSubtitle: "Dungeon Master • Solo Campaign",
-    placeholderChat: "Describe your action or speak your words...",
+    placeholderChat: "Your action or words...",
     btnSendAction: "Act",
     chatHint: "Enter to send • Shift+Enter for new line",
     modalDeleteTitle: "Delete character?",
@@ -123,6 +124,7 @@ const I18N = {
     hubEmptyText: "У вас пока нет ни одного героя.",
     btnEmptyCreate: "+ Создать первого персонажа",
     btnBackToHub: "← К выбору персонажа",
+    btnBackShort: "← Назад",
     creatorHeading: "Создание персонажа",
     templatesHeading: "Быстрые шаблоны",
     templatesDesc: "Выберите готовый архетип тёмного фэнтези или настройте характеристики вручную ниже.",
@@ -144,7 +146,7 @@ const I18N = {
     labelBackstory: "Предыстория",
     placeholderBackstory: "Краткая история героя, его мотивы, шрамы и тайны...",
     btnCreateAndStart: "Создать и начать приключение",
-    btnToggleSheet: "Лист персонажа ▾",
+    btnMobileSheet: "Лист",
     sheetHpLabel: "Здоровье (ОЗ)",
     sheetAcLabel: "КД",
     sheetStatsHeading: "Характеристики",
@@ -153,7 +155,7 @@ const I18N = {
     sheetBackstoryHeading: "Предыстория",
     chatTitle: "Хроника приключения",
     chatSubtitle: "Мастер подземелий • Соло-кампания",
-    placeholderChat: "Опишите ваше действие или слова героя...",
+    placeholderChat: "Ваше действие или слова...",
     btnSendAction: "Действовать",
     chatHint: "Enter — отправить • Shift+Enter — новая строка",
     modalDeleteTitle: "Удалить персонажа?",
@@ -274,9 +276,13 @@ const btnCreateCharacter = document.getElementById("btn-create-character");
 const statInputs = document.querySelectorAll(".stat-input");
 
 // Game DOM
+const sheetPanel = document.getElementById("sheet-panel");
+const sheetBackdrop = document.getElementById("sheet-backdrop");
 const btnGameBack = document.getElementById("btn-game-back");
+const btnMobileBack = document.getElementById("btn-mobile-back");
 const btnToggleSheet = document.getElementById("btn-toggle-sheet");
-const sheetBody = document.getElementById("sheet-body");
+const btnCloseSheet = document.getElementById("btn-close-sheet");
+const mobileVitalsPill = document.getElementById("mobile-vitals-pill");
 const sheetName = document.getElementById("sheet-name");
 const sheetSubtitle = document.getElementById("sheet-subtitle");
 const sheetHpText = document.getElementById("sheet-hp-text");
@@ -299,7 +305,13 @@ const btnConfirmDelete = document.getElementById("btn-confirm-delete");
 
 const langButtons = document.querySelectorAll(".lang-btn");
 
+function setMobileDrawerOpen(isOpen) {
+  sheetPanel.classList.toggle("drawer-open", isOpen);
+  sheetBackdrop.classList.toggle("hidden", !isOpen);
+}
+
 function showView(viewKey) {
+  setMobileDrawerOpen(false);
   state.currentView = viewKey;
   Object.entries(views).forEach(([key, el]) => {
     el.classList.toggle("hidden", key !== viewKey);
@@ -402,7 +414,7 @@ async function setLanguage(newLang) {
     await loadTemplates(true);
   } else if (state.currentView === "game" && state.activeCharacter) {
     renderCharacterSheet(state.activeCharacter);
-    chatLog.querySelectorAll('.message.assistant .message-role').forEach((el) => {
+    chatLog.querySelectorAll(".message.assistant .message-role").forEach((el) => {
       el.textContent = t("dmRole");
     });
   }
@@ -815,6 +827,8 @@ function renderCharacterSheet(character) {
   sheetName.textContent = character.name;
   sheetSubtitle.textContent = `${character.race} • ${character.char_class} • ${t("levelLabel")} ${character.level}`;
   sheetHpText.textContent = `${character.hp} / ${character.max_hp}`;
+  mobileVitalsPill.textContent = `${character.name} • ${t("hpShort")} ${character.hp}/${character.max_hp} • ${t("acShort")} ${character.ac}`;
+
   const hpPct = Math.max(0, Math.min(100, Math.round((character.hp / Math.max(1, character.max_hp)) * 100)));
   sheetHpFill.style.width = `${hpPct}%`;
   sheetAc.textContent = String(character.ac);
@@ -891,6 +905,7 @@ function setStreamingState(isStreaming, indicatorText = t("typingTurn")) {
   messageInput.disabled = isStreaming;
   sendBtn.disabled = isStreaming;
   btnGameBack.disabled = isStreaming;
+  btnMobileBack.disabled = isStreaming;
 
   const existing = document.getElementById("typing-indicator");
   if (isStreaming && !existing) {
@@ -912,7 +927,9 @@ function removeTypingIndicator() {
 
 function autoResizeInput() {
   messageInput.style.height = "auto";
-  messageInput.style.height = `${Math.min(messageInput.scrollHeight, 160)}px`;
+  const nextHeight = Math.min(messageInput.scrollHeight, 140);
+  messageInput.style.height = `${nextHeight}px`;
+  messageInput.style.overflowY = messageInput.scrollHeight > 140 ? "auto" : "hidden";
 }
 
 async function consumeSseStream(response, onToken) {
@@ -975,7 +992,6 @@ async function consumeSseStream(response, onToken) {
 async function openGameView(character) {
   state.activeCharacter = character;
   showView("game");
-  sheetBody.classList.toggle("collapsed", window.innerWidth <= 860);
   renderCharacterSheet(character);
   chatLog.replaceChildren();
 
@@ -991,7 +1007,6 @@ async function openGameView(character) {
       for (const msg of data) {
         createMessageNode(msg.role, msg.content);
       }
-      messageInput.focus();
       return;
     }
 
@@ -1032,7 +1047,6 @@ async function startOpeningScene(characterId) {
     createMessageNode("error", `${t("errStartScenePrefix")} ${err.message}`);
   } finally {
     setStreamingState(false);
-    messageInput.focus();
   }
 }
 
@@ -1071,7 +1085,9 @@ async function handleSendMessage(event) {
     createMessageNode("error", `${t("errChatInterrupted")} ${err.message}`);
   } finally {
     setStreamingState(false);
-    messageInput.focus();
+    if (window.innerWidth > 860) {
+      messageInput.focus();
+    }
   }
 }
 
@@ -1106,15 +1122,20 @@ creatorForm.addEventListener("submit", handleCreateCharacter);
 btnConfirmCancel.addEventListener("click", closeDeleteModal);
 btnConfirmDelete.addEventListener("click", confirmDeleteCharacter);
 
-btnGameBack.addEventListener("click", openHubView);
-btnToggleSheet.addEventListener("click", () => {
-  sheetBody.classList.toggle("collapsed");
+btnGameBack.addEventListener("click", () => {
+  if (!state.isStreaming) openHubView();
 });
+btnMobileBack.addEventListener("click", () => {
+  if (!state.isStreaming) openHubView();
+});
+btnToggleSheet.addEventListener("click", () => setMobileDrawerOpen(true));
+btnCloseSheet.addEventListener("click", () => setMobileDrawerOpen(false));
+sheetBackdrop.addEventListener("click", () => setMobileDrawerOpen(false));
 
 chatForm.addEventListener("submit", handleSendMessage);
 messageInput.addEventListener("input", autoResizeInput);
 messageInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) {
+  if (e.key === "Enter" && !e.shiftKey && window.innerWidth > 860) {
     e.preventDefault();
     handleSendMessage(e);
   }
