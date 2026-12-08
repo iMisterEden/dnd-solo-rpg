@@ -13,14 +13,20 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    APP_TITLE: str = "Chronicles of the Abyss — D&D Solo RPG"
+    APP_TITLE: str = "Хроники Бездны — Соло D&D"
     DATABASE_URL: str = (
         "postgresql+asyncpg://dnd_user:dnd_secret_password@db:5432/dnd_solo"
     )
     POLZA_API_KEY: SecretStr
     POLZA_BASE_URL: str = "https://polza.ai/api/v1"
     POLZA_MODEL: str = "z-ai/glm-5.3-flash"
-    CONTEXT_MESSAGE_LIMIT: int = 10
+    CONTEXT_MESSAGE_LIMIT: int = 16
+
+    JWT_SECRET_KEY: SecretStr
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 10080
+    COOKIE_NAME: str = "access_token"
+    COOKIE_SECURE: bool = False
 
 
 @lru_cache

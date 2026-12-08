@@ -1,33 +1,31 @@
-# Chronicles of the Abyss — D&D Solo RPG
+# Хроники Бездны — Соло D&D 5e
 
-Dark-fantasy web chat for solo Dungeons & Dragons powered by FastAPI, async SQLAlchemy + Alembic, PostgreSQL, Nginx, Server-Sent Events (SSE), and Polza.ai (`z-ai/glm-5.3-flash`).
+Веб-приложение для сольной кампании D&D 5e в тёмном фэнтези на базе FastAPI, async SQLAlchemy + Alembic, PostgreSQL, Nginx, SSE и Polza.ai (`z-ai/glm-5.3-flash`).
 
-## Quick Start
+Поток игрока: **Вход / Регистрация → Выбор персонажа → Создание персонажа (с шаблонами) → Персистентный игровой чат с листом героя**.
 
-1. Copy the environment template and set your Polza.ai API key in `.env`:
+## Быстрый старт
+
+1. Скопируйте `.env.example` в `.env` и заполните `POLZA_API_KEY` и `JWT_SECRET_KEY`:
 
    ```bash
    cp .env.example .env
    ```
 
-2. Build and start the stack (the backend container runs `alembic upgrade head` on startup):
+2. Соберите и запустите стек (миграции `alembic upgrade head` выполняются автоматически при старте `backend`):
 
    ```bash
-   docker-compose up -d --build
+   docker compose down -v && docker compose up -d --build
    ```
 
-3. Open `http://localhost` in your browser.
+3. Откройте `http://localhost` в браузере.
 
-## Database Migrations (Alembic)
-
-Create a new migration after editing ORM models:
+## Миграции базы данных (Alembic)
 
 ```bash
-docker-compose exec backend alembic revision --autogenerate -m "describe change"
-```
+# Создать новую миграцию после изменения моделей:
+docker compose exec backend alembic revision --autogenerate -m "describe change"
 
-Apply pending migrations manually:
-
-```bash
-docker-compose exec backend alembic upgrade head
+# Применить миграции вручную:
+docker compose exec backend alembic upgrade head
 ```

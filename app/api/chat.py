@@ -1,28 +1,40 @@
 import asyncio
 from collections.abc import AsyncGenerator
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, StreamingResponse
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.ai_harness import (
-    AIHarness,
-    AIHarnessError,
-    get_or_create_character_state,
-)
+from app.api.characters import get_owned_character
+from app.core.ai_harness import AIHarness, AIHarnessError
 from app.core.config import get_settings
 from app.core.database import AsyncSessionLocal, get_db
+from app.core.security import get_current_user
+from app.models.character import Character
 from app.models.chat import ChatMessage
-from app.schemas.character import CharacterStateOut, CharacterStateSeed
+from app.models.user import User
 from app.schemas.chat import ChatMessageOut, ChatRequest
 
 router = APIRouter()
 
 INDEX_HTML_PATH = Path(__file__).resolve().parent.parent / "static" / "index.html"
+
+OPENING_SCENE_INSTRUCTION = (
+    "Открой сольную кампанию немедленно: опиши атмосферную первую сцену в мире тёмного фэнтези "
+    "специально для этого героя, учитывая его расу, класс, снаряжение, текущую локацию и предысторию. "
+    "Заверши сцену ясным крючком или угрозой, требующей первого решения игрока."
+)
+
+SSE_HEADERS = {
+    "Cache-Control": "no-cache",
+    "Connection": "keep-alive",
+    "X-Accel-Buffering": "no",
+}
 
 
 def get_ai_harness(request: Request) -> AIHarness:
@@ -30,21 +42,8 @@ def get_ai_harness(request: Request) -> AIHarness:
     return request.app.state.ai_harness
 
 
-def get_session_id(
-    x_session_id: str = Header(..., alias="X-Session-ID"),
-) -> str:
-    """Validate and normalize the UUID session identifier from request headers."""
-    try:
-        return str(UUID(x_session_id.strip()))
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid X-Session-ID header; expected a valid UUID.",
-        ) from exc
-
-
 async def _delete_message_by_id(message_id: int) -> None:
-    """Delete a persisted ChatMessage in an isolated session during failure cleanup."""
+    """Delete a persisted user message in a fresh session if LLM generation fails."""
     async with AsyncSessionLocal() as cleanup_db:
         await cleanup_db.execute(
             delete(ChatMessage).where(ChatMessage.id == message_id)
@@ -52,9 +51,32 @@ async def _delete_message_by_id(message_id: int) -> None:
         await cleanup_db.commit()
 
 
+async def _persist_assistant_message(character_id: UUID, content: str) -> None:
+    """Save the finished assistant reply and bump character.updated_at."""
+    async with AsyncSessionLocal() as stream_db:
+        stream_db.add(
+            ChatMessage(
+                character_id=character_id,
+                role="assistant",
+                content=content,
+            )
+        )
+        await stream_db.execute(
+            update(Character)
+            .where(Character.id == character_id)
+            .values(updated_at=datetime.now(timezone.utc))
+        )
+        await stream_db.commit()
+
+
+def _sse_event(payload: dict[str, str]) -> str:
+    """Serialize a Server-Sent Event payload."""
+    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
 @router.get("/", include_in_schema=False)
 async def serve_index() -> FileResponse:
-    """Serve the single-page dark-fantasy chat UI."""
+    """Serve the dark-fantasy SPA entrypoint."""
     return FileResponse(INDEX_HTML_PATH)
 
 
@@ -64,54 +86,91 @@ async def health_check() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.get("/character", response_model=CharacterStateOut)
-async def get_character(
-    session_id: str = Depends(get_session_id),
+@router.get("/characters/{character_id}/messages", response_model=list[ChatMessageOut])
+async def list_character_messages(
+    character_id: UUID,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-) -> CharacterStateOut:
-    """Return the active CharacterState for this session, seeding defaults if needed."""
-    state = await get_or_create_character_state(db, session_id)
-    return CharacterStateOut.model_validate(state)
-
-
-@router.post("/character/seed", response_model=CharacterStateOut)
-async def seed_character(
-    payload: CharacterStateSeed | None = Body(default=None),
-    session_id: str = Depends(get_session_id),
-    db: AsyncSession = Depends(get_db),
-) -> CharacterStateOut:
-    """Seed a default CharacterState for a new session (idempotent)."""
-    state = await get_or_create_character_state(db, session_id, seed=payload)
-    return CharacterStateOut.model_validate(state)
-
-
-@router.get("/messages", response_model=list[ChatMessageOut])
-async def list_messages(
-    session_id: str = Depends(get_session_id),
-    db: AsyncSession = Depends(get_db),
-) -> list[ChatMessage]:
-    """Return persisted chat messages for the current session in chronological order."""
+) -> list[ChatMessageOut]:
+    """Return the full chronological message history for an owned character."""
+    character = await get_owned_character(db, character_id, current_user.id)
     stmt = (
         select(ChatMessage)
-        .where(ChatMessage.session_id == session_id)
+        .where(ChatMessage.character_id == character.id)
         .order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
     )
     result = await db.execute(stmt)
-    return list(result.scalars().all())
+    return [ChatMessageOut.model_validate(msg) for msg in result.scalars().all()]
 
 
-@router.post("/chat")
-async def send_chat_message(
-    payload: ChatRequest,
-    session_id: str = Depends(get_session_id),
+@router.post("/characters/{character_id}/start")
+async def start_character_campaign(
+    character_id: UUID,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     ai_harness: AIHarness = Depends(get_ai_harness),
 ) -> StreamingResponse:
-    """Persist user input, stream DM reply via SSE, and clean up user turn on failure."""
+    """Generate and stream the opening DM scene if the character has no messages yet."""
+    character = await get_owned_character(db, character_id, current_user.id)
+
+    count_stmt = select(func.count(ChatMessage.id)).where(
+        ChatMessage.character_id == character.id
+    )
+    existing_count = (await db.execute(count_stmt)).scalar_one()
+    if existing_count > 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Кампания для этого персонажа уже начата.",
+        )
+
+    db.expunge(character)
+
+    async def event_stream() -> AsyncGenerator[str, None]:
+        chunks: list[str] = []
+        reply_stream = ai_harness.stream_reply(
+            character=character,
+            history=[],
+            extra_instruction=OPENING_SCENE_INSTRUCTION,
+        )
+        try:
+            async for token in reply_stream:
+                chunks.append(token)
+                yield _sse_event({"type": "token", "content": token})
+
+            full_reply = "".join(chunks).strip()
+            if not full_reply:
+                raise AIHarnessError("LLM вернула пустую вступительную сцену.")
+
+            await _persist_assistant_message(character.id, full_reply)
+            yield _sse_event({"type": "done"})
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            yield _sse_event({"type": "error", "detail": str(exc)})
+        finally:
+            await reply_stream.aclose()
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+    )
+
+
+@router.post("/characters/{character_id}/chat")
+async def chat_with_character(
+    character_id: UUID,
+    payload: ChatRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    ai_harness: AIHarness = Depends(get_ai_harness),
+) -> StreamingResponse:
+    """Persist user action, stream DM response via SSE, and ensure DB context integrity."""
     settings = get_settings()
+    character = await get_owned_character(db, character_id, current_user.id)
 
     user_message = ChatMessage(
-        session_id=session_id,
+        character_id=character.id,
         role="user",
         content=payload.message,
     )
@@ -121,7 +180,7 @@ async def send_chat_message(
 
     context_stmt = (
         select(ChatMessage)
-        .where(ChatMessage.session_id == session_id)
+        .where(ChatMessage.character_id == character.id)
         .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
         .limit(settings.CONTEXT_MESSAGE_LIMIT)
     )
@@ -129,47 +188,27 @@ async def send_chat_message(
     recent_messages = list(reversed(context_result.scalars().all()))
     history = [{"role": msg.role, "content": msg.content} for msg in recent_messages]
 
-    reply_stream = ai_harness.generate_reply(
-        db=db,
-        session_id=session_id,
-        history=history,
-    )
-
-    try:
-        first_chunk = await anext(reply_stream)
-    except Exception as exc:
-        await reply_stream.aclose()
-        await db.execute(delete(ChatMessage).where(ChatMessage.id == user_message.id))
-        await db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to generate Dungeon Master reply: {exc}",
-        ) from exc
+    db.expunge(character)
 
     async def event_stream() -> AsyncGenerator[str, None]:
-        chunks: list[str] = [first_chunk]
+        chunks: list[str] = []
         completed = False
+        reply_stream = ai_harness.stream_reply(
+            character=character,
+            history=history,
+        )
         try:
-            yield f"data: {json.dumps({'content': first_chunk})}\n\n"
-            async for chunk in reply_stream:
-                chunks.append(chunk)
-                yield f"data: {json.dumps({'content': chunk})}\n\n"
+            async for token in reply_stream:
+                chunks.append(token)
+                yield _sse_event({"type": "token", "content": token})
 
             full_reply = "".join(chunks).strip()
             if not full_reply:
-                raise AIHarnessError("LLM provider returned an empty response.")
+                raise AIHarnessError("LLM вернула пустой ответ.")
 
-            async with AsyncSessionLocal() as stream_db:
-                assistant_message = ChatMessage(
-                    session_id=session_id,
-                    role="assistant",
-                    content=full_reply,
-                )
-                stream_db.add(assistant_message)
-                await stream_db.commit()
-
+            await _persist_assistant_message(character.id, full_reply)
             completed = True
-            yield f"data: {json.dumps({'done': True})}\n\n"
+            yield _sse_event({"type": "done"})
         except asyncio.CancelledError:
             if not completed:
                 asyncio.create_task(_delete_message_by_id(user_message.id))
@@ -177,16 +216,12 @@ async def send_chat_message(
         except Exception as exc:
             if not completed:
                 await _delete_message_by_id(user_message.id)
-            yield f"data: {json.dumps({'error': str(exc)})}\n\n"
+            yield _sse_event({"type": "error", "detail": str(exc)})
         finally:
             await reply_stream.aclose()
 
     return StreamingResponse(
         event_stream(),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+        headers=SSE_HEADERS,
     )

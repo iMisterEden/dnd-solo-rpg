@@ -1,681 +1,328 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Chronicles of the Abyss — Solo D&amp;D</title>
-  <style>
-    :root {
-      --bg-void: #0b0c10;
-      --bg-panel: #13151c;
-      --bg-dm: #181b24;
-      --bg-user: #222633;
-      --border-subtle: #2b3040;
-      --border-gold: rgba(200, 164, 93, 0.35);
-      --text-parchment: #e7e0d3;
-      --text-muted: #9a968c;
-      --accent-gold: #c8a45d;
-      --accent-ember: #b94a48;
-      --font-serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
-      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    html,
-    body {
-      height: 100%;
-      background: radial-gradient(circle at top, #171a24 0%, var(--bg-void) 70%);
-      color: var(--text-parchment);
-      font-family: var(--font-sans);
-      line-height: 1.6;
-    }
-
-    .app-shell {
-      display: flex;
-      flex-direction: column;
-      height: 100dvh;
-      max-width: 860px;
-      margin: 0 auto;
-      border-left: 1px solid var(--border-subtle);
-      border-right: 1px solid var(--border-subtle);
-      background-color: rgba(13, 15, 20, 0.85);
-    }
-
-    header {
-      padding: 0.9rem 1.5rem;
-      border-bottom: 1px solid var(--border-gold);
-      background: linear-gradient(180deg, #161821 0%, var(--bg-panel) 100%);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-    }
-
-    .brand-group {
-      display: flex;
-      flex-direction: column;
-      gap: 0.1rem;
-    }
-
-    .brand-title {
-      font-family: var(--font-serif);
-      font-size: 1.3rem;
-      letter-spacing: 0.04em;
-      color: var(--accent-gold);
-      font-weight: 600;
-    }
-
-    .brand-subtitle {
-      font-size: 0.75rem;
-      color: var(--text-muted);
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-    }
-
-    #new-session-btn {
-      padding: 0.42rem 0.85rem;
-      border-radius: 5px;
-      border: 1px solid var(--border-gold);
-      background: transparent;
-      color: var(--accent-gold);
-      font-family: var(--font-sans);
-      font-size: 0.78rem;
-      letter-spacing: 0.04em;
-      cursor: pointer;
-      transition: background-color 0.15s ease, color 0.15s ease;
-    }
-
-    #new-session-btn:hover:not(:disabled) {
-      background-color: rgba(200, 164, 93, 0.16);
-    }
-
-    #new-session-btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    #character-bar {
-      padding: 0.55rem 1.5rem;
-      border-bottom: 1px solid var(--border-subtle);
-      background-color: rgba(19, 21, 28, 0.92);
-      font-size: 0.8rem;
-      color: var(--text-muted);
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.45rem 1.1rem;
-    }
-
-    .stat-item strong {
-      color: var(--accent-gold);
-      font-weight: 600;
-    }
-
-    #chat-log {
-      flex: 1;
-      overflow-y: auto;
-      padding: 1.5rem;
-      display: flex;
-      flex-direction: column;
-      gap: 1.1rem;
-      scroll-behavior: smooth;
-    }
-
-    #chat-log::-webkit-scrollbar {
-      width: 8px;
-    }
-
-    #chat-log::-webkit-scrollbar-track {
-      background: var(--bg-void);
-    }
-
-    #chat-log::-webkit-scrollbar-thumb {
-      background: var(--border-subtle);
-      border-radius: 4px;
-    }
-
-    .intro-card {
-      padding: 1.25rem 1.4rem;
-      border: 1px dashed var(--border-gold);
-      border-radius: 8px;
-      background-color: rgba(24, 27, 36, 0.65);
-      font-family: var(--font-serif);
-      color: var(--text-muted);
-      font-style: italic;
-      text-align: center;
-    }
-
-    .message {
-      max-width: 85%;
-      padding: 0.95rem 1.2rem;
-      border-radius: 8px;
-      border: 1px solid var(--border-subtle);
-      animation: fadeIn 0.18s ease-out;
-    }
-
-    .message.assistant {
-      align-self: flex-start;
-      background-color: var(--bg-dm);
-      border-left: 3px solid var(--accent-gold);
-      font-family: var(--font-serif);
-      font-size: 1.03rem;
-    }
-
-    .message.user {
-      align-self: flex-end;
-      background-color: var(--bg-user);
-      border-color: #363c4f;
-      font-size: 0.96rem;
-    }
-
-    .message.error {
-      align-self: center;
-      max-width: 95%;
-      background-color: rgba(185, 74, 72, 0.14);
-      border-color: var(--accent-ember);
-      color: #f2b8b5;
-      font-size: 0.9rem;
-    }
-
-    .message-role {
-      font-family: var(--font-sans);
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--accent-gold);
-      margin-bottom: 0.4rem;
-      font-weight: 600;
-    }
-
-    .message.user .message-role {
-      color: var(--text-muted);
-      text-align: right;
-    }
-
-    .message-body p + p {
-      margin-top: 0.7rem;
-    }
-
-    .typing-indicator {
-      align-self: flex-start;
-      color: var(--text-muted);
-      font-family: var(--font-serif);
-      font-style: italic;
-      font-size: 0.95rem;
-      padding: 0.4rem 0.2rem;
-    }
-
-    .composer {
-      padding: 1rem 1.5rem 1.2rem;
-      border-top: 1px solid var(--border-subtle);
-      background-color: var(--bg-panel);
-    }
-
-    #chat-form {
-      display: flex;
-      gap: 0.75rem;
-      align-items: flex-end;
-    }
-
-    #message-input {
-      flex: 1;
-      resize: none;
-      min-height: 46px;
-      max-height: 160px;
-      padding: 0.7rem 0.9rem;
-      border-radius: 6px;
-      border: 1px solid var(--border-subtle);
-      background-color: var(--bg-void);
-      color: var(--text-parchment);
-      font-family: var(--font-sans);
-      font-size: 0.96rem;
-      line-height: 1.45;
-      outline: none;
-      transition: border-color 0.15s ease;
-    }
-
-    #message-input:focus {
-      border-color: var(--accent-gold);
-    }
-
-    #message-input:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-
-    #send-btn {
-      padding: 0.72rem 1.3rem;
-      border-radius: 6px;
-      border: 1px solid var(--accent-gold);
-      background-color: rgba(200, 164, 93, 0.14);
-      color: var(--accent-gold);
-      font-family: var(--font-serif);
-      font-size: 0.98rem;
-      font-weight: 600;
-      letter-spacing: 0.03em;
-      cursor: pointer;
-      transition: background-color 0.15s ease, color 0.15s ease;
-      white-space: nowrap;
-    }
-
-    #send-btn:hover:not(:disabled) {
-      background-color: var(--accent-gold);
-      color: var(--bg-void);
-    }
-
-    #send-btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    .hint {
-      margin-top: 0.45rem;
-      font-size: 0.75rem;
-      color: var(--text-muted);
-    }
-
-    @keyframes fadeIn {
-      from {
-        opacity: 0;
-        transform: translateY(4px);
-      }
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
-    }
-
-    @media (max-width: 640px) {
-      header,
-      #character-bar,
-      #chat-log,
-      .composer {
-        padding-left: 1rem;
-        padding-right: 1rem;
-      }
-
-      .message {
-        max-width: 94%;
-      }
-    }
-  </style>
+  <title>Хроники Бездны — Соло D&amp;D 5e</title>
+  <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <header>
-      <div class="brand-group">
-        <div class="brand-title">Chronicles of the Abyss</div>
-        <div class="brand-subtitle">Solo D&amp;D &bull; GLM-5.3-Flash</div>
-      </div>
-      <button id="new-session-btn" type="button">New Chronicle</button>
-    </header>
+  <div id="app">
+    <!-- 1. AUTH VIEW -->
+    <section id="auth-view" class="view hidden" aria-label="Авторизация">
+      <div class="auth-wrapper">
+        <div class="auth-card">
+          <div class="brand-emblem">⚔</div>
+          <h1 class="brand-title">Хроники Бездны</h1>
+          <p class="brand-subtitle">Соло-кампания D&amp;D 5e &bull; Тёмное фэнтези</p>
 
-    <section id="character-bar" aria-label="Character status">
-      <span class="stat-item">Awakening character...</span>
+          <div class="auth-tabs" role="tablist">
+            <button id="tab-login" class="tab-btn active" type="button" role="tab" aria-selected="true">
+              Вход
+            </button>
+            <button id="tab-register" class="tab-btn" type="button" role="tab" aria-selected="false">
+              Регистрация
+            </button>
+          </div>
+
+          <form id="auth-form" novalidate>
+            <div class="field">
+              <label for="auth-username">Имя игрока</label>
+              <input
+                id="auth-username"
+                type="text"
+                minlength="3"
+                maxlength="30"
+                autocomplete="username"
+                placeholder="От 3 до 30 символов без пробелов"
+                required
+              />
+            </div>
+
+            <div class="field">
+              <label for="auth-password">Пароль</label>
+              <input
+                id="auth-password"
+                type="password"
+                minlength="6"
+                maxlength="72"
+                autocomplete="current-password"
+                placeholder="Минимум 6 символов"
+                required
+              />
+            </div>
+
+            <div id="auth-error" class="inline-error hidden" role="alert"></div>
+
+            <button id="auth-submit-btn" class="btn btn-primary btn-full" type="submit">
+              Войти в таверну
+            </button>
+          </form>
+        </div>
+      </div>
     </section>
 
-    <main id="chat-log" aria-live="polite">
-      <div id="intro-card" class="intro-card">
-        The tavern hearth burns low and thunder rolls across the black moor.
-        Declare your character, your intent, or your first action to begin the chronicle.
-      </div>
-    </main>
+    <!-- 2. CHARACTER HUB VIEW -->
+    <section id="hub-view" class="view hidden" aria-label="Выбор персонажа">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="brand-title-sm">Хроники Бездны</span>
+          <span class="topbar-divider">•</span>
+          <span class="user-badge">Игрок: <strong id="hub-username"></strong></span>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-go-creator" class="btn btn-primary" type="button">
+            + Создать персонажа
+          </button>
+          <button id="btn-logout" class="btn btn-ghost" type="button">
+            Выйти
+          </button>
+        </div>
+      </header>
 
-    <footer class="composer">
-      <form id="chat-form">
-        <textarea
-          id="message-input"
-          rows="1"
-          placeholder="Describe your action or speak to the Dungeon Master..."
-          maxlength="8000"
-          required
-        ></textarea>
-        <button id="send-btn" type="submit">Act</button>
-      </form>
-      <div class="hint">Press Enter to send &bull; Shift+Enter for a new line</div>
-    </footer>
+      <main class="hub-container">
+        <div class="section-head">
+          <h2>Ваши герои</h2>
+          <p class="section-desc">
+            Выберите героя для продолжения хроники или создайте нового искателя приключений.
+          </p>
+        </div>
+
+        <div id="hub-error" class="inline-error hidden" role="alert"></div>
+        <div id="hub-empty" class="empty-state hidden">
+          <p>У вас пока нет ни одного героя.</p>
+          <button id="btn-empty-create" class="btn btn-primary" type="button">
+            + Создать первого персонажа
+          </button>
+        </div>
+        <div id="characters-grid" class="characters-grid"></div>
+      </main>
+    </section>
+
+    <!-- 3. CHARACTER CREATOR VIEW -->
+    <section id="creator-view" class="view hidden" aria-label="Создание персонажа">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-creator-back" class="btn btn-ghost" type="button">
+            ← К выбору персонажа
+          </button>
+          <span class="brand-title-sm">Создание персонажа</span>
+        </div>
+      </header>
+
+      <main class="creator-container">
+        <section class="panel templates-panel">
+          <div class="section-head">
+            <h2>Быстрые шаблоны</h2>
+            <p class="section-desc">
+              Выберите готовый архетип тёмного фэнтези или настройте характеристики вручную ниже.
+            </p>
+          </div>
+          <div id="templates-grid" class="templates-grid"></div>
+        </section>
+
+        <form id="creator-form" class="panel creator-form" novalidate>
+          <h2>Лист героя</h2>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="char-name">Имя героя *</label>
+              <input id="char-name" type="text" maxlength="100" required placeholder="Например: Гаррик" />
+            </div>
+            <div class="field">
+              <label for="char-location">Стартовая локация *</label>
+              <input
+                id="char-location"
+                type="text"
+                maxlength="150"
+                required
+                value="Трактир «Сломанный Клинок»"
+              />
+            </div>
+            <div class="field">
+              <label for="char-race">Раса *</label>
+              <input id="char-race" type="text" maxlength="50" required placeholder="Человек, Тифлинг..." />
+            </div>
+            <div class="field">
+              <label for="char-class">Класс *</label>
+              <input id="char-class" type="text" maxlength="50" required placeholder="Воин, Плут, Волшебник..." />
+            </div>
+          </div>
+
+          <div class="form-grid-2 vitals-row">
+            <div class="field">
+              <label for="char-max-hp">Макс. ОЗ (HP) *</label>
+              <input id="char-max-hp" type="number" min="1" max="999" value="12" required />
+            </div>
+            <div class="field">
+              <label for="char-ac">Класс Доспеха (КД / AC) *</label>
+              <input id="char-ac" type="number" min="1" max="30" value="14" required />
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Характеристики (3–20)</label>
+            <div class="stats-editor-grid">
+              <div class="stat-input-box">
+                <label for="stat-str">СИЛ (STR)</label>
+                <input id="stat-str" class="stat-input" data-stat="str" type="number" min="3" max="20" value="10" required />
+                <span class="stat-mod" id="mod-str">+0</span>
+              </div>
+              <div class="stat-input-box">
+                <label for="stat-dex">ЛОВ (DEX)</label>
+                <input id="stat-dex" class="stat-input" data-stat="dex" type="number" min="3" max="20" value="10" required />
+                <span class="stat-mod" id="mod-dex">+0</span>
+              </div>
+              <div class="stat-input-box">
+                <label for="stat-con">ТЕЛ (CON)</label>
+                <input id="stat-con" class="stat-input" data-stat="con" type="number" min="3" max="20" value="10" required />
+                <span class="stat-mod" id="mod-con">+0</span>
+              </div>
+              <div class="stat-input-box">
+                <label for="stat-int">ИНТ (INT)</label>
+                <input id="stat-int" class="stat-input" data-stat="int" type="number" min="3" max="20" value="10" required />
+                <span class="stat-mod" id="mod-int">+0</span>
+              </div>
+              <div class="stat-input-box">
+                <label for="stat-wis">МУД (WIS)</label>
+                <input id="stat-wis" class="stat-input" data-stat="wis" type="number" min="3" max="20" value="10" required />
+                <span class="stat-mod" id="mod-wis">+0</span>
+              </div>
+              <div class="stat-input-box">
+                <label for="stat-cha">ХАР (CHA)</label>
+                <input id="stat-cha" class="stat-input" data-stat="cha" type="number" min="3" max="20" value="10" required />
+                <span class="stat-mod" id="mod-cha">+0</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="inventory-input">Инвентарь и снаряжение</label>
+            <div class="inventory-adder">
+              <input id="inventory-input" type="text" placeholder="Добавить предмет (например: Факел)" />
+              <button id="btn-add-item" class="btn btn-secondary" type="button">Добавить</button>
+            </div>
+            <div id="inventory-tags" class="inventory-tags"></div>
+          </div>
+
+          <div class="field">
+            <label for="char-backstory">Предыстория</label>
+            <textarea
+              id="char-backstory"
+              rows="4"
+              maxlength="4000"
+              placeholder="Краткая история героя, его мотивы, шрамы и тайны..."
+            ></textarea>
+          </div>
+
+          <div id="creator-error" class="inline-error hidden" role="alert"></div>
+
+          <div class="creator-submit-row">
+            <button id="btn-create-character" class="btn btn-primary" type="submit">
+              Создать и начать приключение
+            </button>
+          </div>
+        </form>
+      </main>
+    </section>
+
+    <!-- 4. GAME VIEW -->
+    <section id="game-view" class="view hidden" aria-label="Игровой экран">
+      <div class="game-layout">
+        <aside id="sheet-panel" class="sheet-panel">
+          <div class="sheet-mobile-header">
+            <button id="btn-game-back" class="btn btn-ghost btn-sm" type="button">
+              ← К выбору персонажа
+            </button>
+            <button id="btn-toggle-sheet" class="btn btn-secondary btn-sm mobile-only" type="button">
+              Лист персонажа ▾
+            </button>
+          </div>
+
+          <div id="sheet-body" class="sheet-body">
+            <div class="sheet-identity">
+              <h2 id="sheet-name"></h2>
+              <p id="sheet-subtitle" class="sheet-subtitle"></p>
+            </div>
+
+            <div class="sheet-vitals">
+              <div class="hp-block">
+                <div class="hp-label-row">
+                  <span>Здоровье (ОЗ)</span>
+                  <strong id="sheet-hp-text"></strong>
+                </div>
+                <div class="hp-bar-track">
+                  <div id="sheet-hp-fill" class="hp-bar-fill"></div>
+                </div>
+              </div>
+              <div class="ac-badge">
+                <span class="ac-label">КД</span>
+                <strong id="sheet-ac"></strong>
+              </div>
+            </div>
+
+            <div class="sheet-section">
+              <h3>Характеристики</h3>
+              <div id="sheet-stats" class="sheet-stats-grid"></div>
+            </div>
+
+            <div class="sheet-section">
+              <h3>Текущая локация</h3>
+              <p id="sheet-location" class="sheet-location"></p>
+            </div>
+
+            <div class="sheet-section">
+              <h3>Инвентарь</h3>
+              <ul id="sheet-inventory" class="sheet-inventory-list"></ul>
+            </div>
+
+            <details class="sheet-backstory-details">
+              <summary>Предыстория</summary>
+              <p id="sheet-backstory" class="sheet-backstory-text"></p>
+            </details>
+          </div>
+        </aside>
+
+        <main class="chat-panel">
+          <header class="chat-header">
+            <div>
+              <div class="chat-title">Хроника приключения</div>
+              <div class="chat-subtitle">Мастер Подземелий &bull; GLM-5.3-Flash</div>
+            </div>
+          </header>
+
+          <div id="chat-log" class="chat-log" aria-live="polite"></div>
+
+          <footer class="composer">
+            <form id="chat-form">
+              <textarea
+                id="message-input"
+                rows="1"
+                placeholder="Опишите ваше действие или слова героя..."
+                maxlength="8000"
+                required
+              ></textarea>
+              <button id="send-btn" class="btn btn-primary" type="submit">Действовать</button>
+            </form>
+            <div class="hint">Enter — отправить &bull; Shift+Enter — новая строка</div>
+          </footer>
+        </main>
+      </div>
+    </section>
+
+    <!-- DELETE CONFIRMATION MODAL -->
+    <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div class="modal-card">
+        <h3 id="confirm-title">Удалить персонажа?</h3>
+        <p id="confirm-text"></p>
+        <div class="modal-actions">
+          <button id="btn-confirm-cancel" class="btn btn-ghost" type="button">Отмена</button>
+          <button id="btn-confirm-delete" class="btn btn-danger" type="button">Удалить навсегда</button>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <script>
-    const SESSION_STORAGE_KEY = "session_id";
-    const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-    const chatLog = document.getElementById("chat-log");
-    const chatForm = document.getElementById("chat-form");
-    const messageInput = document.getElementById("message-input");
-    const sendBtn = document.getElementById("send-btn");
-    const newSessionBtn = document.getElementById("new-session-btn");
-    const characterBar = document.getElementById("character-bar");
-
-    function generateUuidV4() {
-      if (window.crypto && typeof window.crypto.randomUUID === "function") {
-        return window.crypto.randomUUID();
-      }
-      const bytes = new Uint8Array(16);
-      window.crypto.getRandomValues(bytes);
-      bytes[6] = (bytes[6] & 0x0f) | 0x40;
-      bytes[8] = (bytes[8] & 0x3f) | 0x80;
-      const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0"));
-      return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10, 16).join("")}`;
-    }
-
-    function getOrCreateSessionId() {
-      const existing = localStorage.getItem(SESSION_STORAGE_KEY);
-      if (existing && UUID_REGEX.test(existing)) {
-        return existing;
-      }
-      const created = generateUuidV4();
-      localStorage.setItem(SESSION_STORAGE_KEY, created);
-      return created;
-    }
-
-    let sessionId = getOrCreateSessionId();
-
-    function sessionHeaders(extra = {}) {
-      return {
-        "X-Session-ID": sessionId,
-        ...extra,
-      };
-    }
-
-    function scrollToBottom() {
-      chatLog.scrollTop = chatLog.scrollHeight;
-    }
-
-    function renderIntroCard() {
-      const existing = document.getElementById("intro-card");
-      if (existing) return;
-      const card = document.createElement("div");
-      card.id = "intro-card";
-      card.className = "intro-card";
-      card.textContent =
-        "The tavern hearth burns low and thunder rolls across the black moor. " +
-        "Declare your character, your intent, or your first action to begin the chronicle.";
-      chatLog.appendChild(card);
-    }
-
-    function appendInlineFormatting(parent, text) {
-      const tokenRegex = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
-      let lastIndex = 0;
-      let match;
-
-      while ((match = tokenRegex.exec(text)) !== null) {
-        if (match.index > lastIndex) {
-          parent.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
-        }
-
-        const token = match[0];
-        if (token.startsWith("**") && token.endsWith("**")) {
-          const strong = document.createElement("strong");
-          strong.textContent = token.slice(2, -2);
-          parent.appendChild(strong);
-        } else {
-          const em = document.createElement("em");
-          em.textContent = token.slice(1, -1);
-          parent.appendChild(em);
-        }
-
-        lastIndex = tokenRegex.lastIndex;
-      }
-
-      if (lastIndex < text.length) {
-        parent.appendChild(document.createTextNode(text.slice(lastIndex)));
-      }
-    }
-
-    function renderFormattedBody(container, content) {
-      container.replaceChildren();
-      const paragraphs = content.split(/\n{2,}/);
-      for (const para of paragraphs) {
-        const p = document.createElement("p");
-        const lines = para.split("\n");
-        lines.forEach((line, index) => {
-          appendInlineFormatting(p, line);
-          if (index < lines.length - 1) {
-            p.appendChild(document.createElement("br"));
-          }
-        });
-        container.appendChild(p);
-      }
-    }
-
-    function createMessageElement(role, content) {
-      const introCard = document.getElementById("intro-card");
-      if (introCard && introCard.parentNode) {
-        introCard.remove();
-      }
-
-      const wrapper = document.createElement("article");
-      wrapper.className = `message ${role}`;
-
-      if (role !== "error") {
-        const label = document.createElement("div");
-        label.className = "message-role";
-        label.textContent = role === "user" ? "Adventurer" : "Dungeon Master";
-        wrapper.appendChild(label);
-      }
-
-      const body = document.createElement("div");
-      body.className = "message-body";
-      if (content) {
-        renderFormattedBody(body, content);
-      }
-      wrapper.appendChild(body);
-
-      chatLog.appendChild(wrapper);
-      scrollToBottom();
-      return { wrapper, body };
-    }
-
-    function setLoading(isLoading) {
-      messageInput.disabled = isLoading;
-      sendBtn.disabled = isLoading;
-      newSessionBtn.disabled = isLoading;
-
-      const existing = document.getElementById("typing-indicator");
-      if (isLoading && !existing) {
-        const indicator = document.createElement("div");
-        indicator.id = "typing-indicator";
-        indicator.className = "typing-indicator";
-        indicator.textContent = "The Dungeon Master consults the fates...";
-        chatLog.appendChild(indicator);
-        scrollToBottom();
-      } else if (!isLoading && existing) {
-        existing.remove();
-      }
-    }
-
-    function removeTypingIndicator() {
-      const existing = document.getElementById("typing-indicator");
-      if (existing) {
-        existing.remove();
-      }
-    }
-
-    function autoResizeInput() {
-      messageInput.style.height = "auto";
-      messageInput.style.height = `${Math.min(messageInput.scrollHeight, 160)}px`;
-    }
-
-    function renderCharacterBar(state) {
-      characterBar.replaceChildren();
-      const items = [
-        ["Hero", state.name],
-        ["HP", String(state.hp)],
-        ["Location", state.current_location],
-        ["Inventory", state.inventory.length ? state.inventory.join(", ") : "Empty"],
-      ];
-      for (const [label, value] of items) {
-        const span = document.createElement("span");
-        span.className = "stat-item";
-        const strong = document.createElement("strong");
-        strong.textContent = `${label}: `;
-        span.appendChild(strong);
-        span.appendChild(document.createTextNode(value));
-        characterBar.appendChild(span);
-      }
-    }
-
-    async function seedCharacter() {
-      try {
-        const response = await fetch("/character/seed", {
-          method: "POST",
-          headers: sessionHeaders({ "Content-Type": "application/json" }),
-        });
-        if (!response.ok) return;
-        const state = await response.json();
-        renderCharacterBar(state);
-      } catch (err) {
-        console.error("Failed to seed character state:", err);
-      }
-    }
-
-    async function loadHistory() {
-      try {
-        const response = await fetch("/messages", {
-          headers: sessionHeaders(),
-        });
-        if (!response.ok) return;
-        const messages = await response.json();
-        for (const msg of messages) {
-          createMessageElement(msg.role, msg.content);
-        }
-      } catch (err) {
-        console.error("Failed to load chat history:", err);
-      }
-    }
-
-    function processSseEventBlock(block, onChunk) {
-      for (const line of block.split("\n")) {
-        if (!line.startsWith("data:")) continue;
-        const jsonPayload = line.slice(5).trim();
-        if (!jsonPayload) continue;
-        const parsed = JSON.parse(jsonPayload);
-        if (parsed.error) {
-          throw new Error(parsed.error);
-        }
-        if (parsed.content) {
-          onChunk(parsed.content);
-        }
-      }
-    }
-
-    async function handleSend() {
-      const text = messageInput.value.trim();
-      if (!text || sendBtn.disabled) return;
-
-      const userNode = createMessageElement("user", text);
-      messageInput.value = "";
-      autoResizeInput();
-      setLoading(true);
-
-      let assistantNode = null;
-
-      try {
-        const response = await fetch("/chat", {
-          method: "POST",
-          headers: sessionHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ message: text }),
-        });
-
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
-          const detail = data.detail || `Server responded with status ${response.status}`;
-          throw new Error(detail);
-        }
-
-        if (!response.body) {
-          throw new Error("Streaming response body is unavailable.");
-        }
-
-        removeTypingIndicator();
-        assistantNode = createMessageElement("assistant", "");
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder("utf-8");
-        let buffer = "";
-        let accumulatedText = "";
-
-        const appendDelta = (delta) => {
-          accumulatedText += delta;
-          renderFormattedBody(assistantNode.body, accumulatedText);
-          scrollToBottom();
-        };
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          const eventBlocks = buffer.split("\n\n");
-          buffer = eventBlocks.pop() ?? "";
-
-          for (const block of eventBlocks) {
-            processSseEventBlock(block, appendDelta);
-          }
-        }
-
-        buffer += decoder.decode();
-        if (buffer.trim()) {
-          processSseEventBlock(buffer, appendDelta);
-        }
-
-        if (!accumulatedText.trim()) {
-          throw new Error("Dungeon Master returned an empty response.");
-        }
-      } catch (err) {
-        if (assistantNode && assistantNode.wrapper.parentNode) {
-          assistantNode.wrapper.remove();
-        }
-        if (userNode && userNode.wrapper.parentNode) {
-          userNode.wrapper.remove();
-        }
-        if (chatLog.children.length === 0) {
-          renderIntroCard();
-        }
-        messageInput.value = text;
-        autoResizeInput();
-        createMessageElement("error", `Chronicle interrupted: ${err.message}`);
-      } finally {
-        setLoading(false);
-        messageInput.focus();
-      }
-    }
-
-    async function startNewChronicle() {
-      if (sendBtn.disabled) return;
-      sessionId = generateUuidV4();
-      localStorage.setItem(SESSION_STORAGE_KEY, sessionId);
-      chatLog.replaceChildren();
-      renderIntroCard();
-      await seedCharacter();
-      messageInput.focus();
-    }
-
-    chatForm.addEventListener("submit", (event) => {
-      event.preventDefault();
-      handleSend();
-    });
-
-    newSessionBtn.addEventListener("click", startNewChronicle);
-    messageInput.addEventListener("input", autoResizeInput);
-
-    messageInput.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.shiftKey) {
-        event.preventDefault();
-        handleSend();
-      }
-    });
-
-    window.addEventListener("DOMContentLoaded", async () => {
-      await seedCharacter();
-      await loadHistory();
-      messageInput.focus();
-    });
-  </script>
+  <script src="/static/app.js" defer></script>
 </body>
 </html>

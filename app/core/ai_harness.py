@@ -1,49 +1,18 @@
 from collections.abc import AsyncGenerator, Sequence
 
 from openai import APIError, AsyncOpenAI
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.character import CharacterState
-from app.schemas.character import CharacterStateSeed
+from app.models.character import Character
 
 
 class AIHarnessError(Exception):
     """Raised when the upstream LLM provider fails or returns an invalid stream."""
 
 
-async def get_or_create_character_state(
-    db: AsyncSession,
-    session_id: str,
-    seed: CharacterStateSeed | None = None,
-) -> CharacterState:
-    """Fetch CharacterState for a session, or seed a default state if absent."""
-    stmt = select(CharacterState).where(CharacterState.session_id == session_id)
-    result = await db.execute(stmt)
-    state = result.scalar_one_or_none()
-    if state is not None:
-        return state
-
-    defaults = seed or CharacterStateSeed()
-    state = CharacterState(
-        session_id=session_id,
-        name=defaults.name,
-        hp=defaults.hp,
-        inventory=list(defaults.inventory),
-        current_location=defaults.current_location,
-    )
-    db.add(state)
-    try:
-        await db.commit()
-    except IntegrityError:
-        await db.rollback()
-        retry = await db.execute(stmt)
-        existing = retry.scalar_one()
-        return existing
-
-    await db.refresh(state)
-    return state
+def _format_modifier(stat_value: int) -> str:
+    """Format a D&D 5e ability modifier with an explicit sign."""
+    mod = (stat_value - 10) // 2
+    return f"+{mod}" if mod >= 0 else str(mod)
 
 
 class AIHarness:
@@ -62,28 +31,68 @@ class AIHarness:
             timeout=60.0,
         )
 
-    async def build_system_prompt(self, db: AsyncSession, session_id: str) -> str:
-        """Build a dynamic DM anchor system prompt from the session's CharacterState."""
-        state = await get_or_create_character_state(db, session_id)
-        inventory_str = ", ".join(state.inventory) if state.inventory else "Empty"
-        return (
-            f"[System] You are the DM. Player: {state.name}, HP: {state.hp}, "
-            f"Inventory: {inventory_str}. Location: {state.current_location}. "
-            "Narrate a dark-fantasy solo Dungeons & Dragons adventure in vivid yet concise prose. "
-            "Respect the player's current HP, inventory, and location at all times, prompt for "
-            "skill checks or saving throws when outcomes are uncertain, and end every reply with "
-            "a clear situation inviting the player's next move."
+    def build_dm_system_prompt(self, character: Character) -> str:
+        """Build the Russian dark-fantasy DM system prompt anchored with full character sheet."""
+        stats = character.stats or {}
+        stat_labels = (
+            ("str", "СИЛ"),
+            ("dex", "ЛОВ"),
+            ("con", "ТЕЛ"),
+            ("int", "ИНТ"),
+            ("wis", "МУД"),
+            ("cha", "ХАР"),
+        )
+        formatted_stats = ", ".join(
+            f"{label}: {stats.get(key, 10)} ({_format_modifier(int(stats.get(key, 10)))})"
+            for key, label in stat_labels
+        )
+        inventory_text = (
+            ", ".join(character.inventory) if character.inventory else "Пусто"
+        )
+        backstory_text = (
+            character.backstory.strip()
+            if character.backstory and character.backstory.strip()
+            else "Не указана."
         )
 
-    async def generate_reply(
+        return (
+            "Ты — жёсткий, атмосферный Мастер Подземелий (Dungeon Master) для сольной кампании "
+            "по правилам D&D 5e в жанре тёмного фэнтези. Всегда веди повествование на русском языке.\n\n"
+            "ПЕРСОНАЖ ИГРОКА УЖЕ СОЗДАН — НИКОГДА не предлагай игроку создавать персонажа, выбирать расу/класс "
+            "или бросать начальные характеристики. Немедленно погружай его в мир и реагируй на его навыки, "
+            "здоровье, снаряжение и предысторию.\n\n"
+            "=== ЛИСТ ПЕРСОНАЖА ===\n"
+            f"Имя: {character.name}\n"
+            f"Раса: {character.race} | Класс: {character.char_class} | Уровень: {character.level}\n"
+            f"Здоровье (ОЗ): {character.hp}/{character.max_hp} | Класс Доспеха (КД): {character.ac}\n"
+            f"Характеристики: {formatted_stats}\n"
+            f"Текущая локация: {character.current_location}\n"
+            f"Инвентарь: {inventory_text}\n"
+            f"Предыстория: {backstory_text}\n"
+            "======================\n\n"
+            "Правила ведения игры:\n"
+            "- Пиши живо, мрачно и лаконично (2–4 абзаца на сцену), без лишней воды.\n"
+            "- Учитывай модификаторы характеристик, снаряжение и ранения героя при описании последствий.\n"
+            "- Когда исход действия не очевиден, запрашивай конкретную проверку навыка или спасбросок "
+            "с указанием Сл (DC) и принимай бросок игрока.\n"
+            "- Завершай каждый ответ напряжённой ситуацией или вопросом, побуждающим героя к следующему шагу."
+        )
+
+    async def stream_reply(
         self,
-        db: AsyncSession,
-        session_id: str,
+        character: Character,
         history: Sequence[dict[str, str]],
+        extra_instruction: str | None = None,
     ) -> AsyncGenerator[str, None]:
-        """Stream assistant text chunks from Polza.ai with dynamic character context."""
-        system_prompt = await self.build_system_prompt(db, session_id)
-        messages = [{"role": "system", "content": system_prompt}, *history]
+        """Stream assistant text chunks from Polza.ai using the character-anchored prompt."""
+        system_prompt = self.build_dm_system_prompt(character)
+        messages: list[dict[str, str]] = [
+            {"role": "system", "content": system_prompt},
+            *history,
+        ]
+        if extra_instruction:
+            messages.append({"role": "user", "content": extra_instruction})
+
         stream = None
         yielded_any = False
 
@@ -103,13 +112,13 @@ class AIHarness:
                     yield delta
 
             if not yielded_any:
-                raise AIHarnessError("LLM provider returned an empty stream.")
+                raise AIHarnessError("LLM вернула пустой ответ.")
         except AIHarnessError:
             raise
         except APIError as exc:
-            raise AIHarnessError(f"LLM provider error: {exc.message}") from exc
+            raise AIHarnessError(f"Ошибка LLM-провайдера: {exc.message}") from exc
         except Exception as exc:
-            raise AIHarnessError(f"Unexpected LLM streaming failure: {exc}") from exc
+            raise AIHarnessError(f"Сбой при потоковой генерации ответа: {exc}") from exc
         finally:
             if stream is not None and hasattr(stream, "close"):
                 await stream.close()
